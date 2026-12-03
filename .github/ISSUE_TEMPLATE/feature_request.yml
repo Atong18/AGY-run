@@ -1,0 +1,58 @@
+name: Feature Request
+description: Propose a new capability, CLI option, MCP bridge enhancement, or workflow example.
+title: "[Feature]: "
+labels:
+  - enhancement
+  - triage
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We welcome feature proposals that fit **AGY-run**'s core goals: zero third-party runtime dependencies (Python >= 3.10 stdlib only), cross-platform safety, and anti-recursion multi-CLI collaboration.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Feature Area
+      options:
+        - CLI wrapper (agy-run)
+        - Swap Guard / failover coordination (swap_guard)
+        - MCP stdio bridges (agy-mcp / claude-cli-mcp / kiro-cli-mcp)
+        - New upstream CLI bridge
+        - Packaging / cross-platform support
+        - Documentation / slash commands / examples
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What workflow pain point or limitation does this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design or Behavior
+      description: Describe the proposed CLI flags, environment variables, MCP tool arguments, or behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any workarounds or alternative designs you considered (optional).
+
+  - type: checkboxes
+    id: alignment
+    attributes:
+      label: Design Alignment
+      options:
+        - label: Can be implemented with Python >= 3.10 standard library only (zero runtime dependencies).
+          required: false
+        - label: Preserves read-only / single-writer and anti-recursion MCP defaults.
+          required: false

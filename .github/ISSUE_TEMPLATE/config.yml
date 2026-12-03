@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/eesyfep/AGY-run/security/advisories/new
+    about: Privately report security vulnerabilities instead of opening a public issue (see SECURITY.md).
+  - name: Questions & Usage Discussions
+    url: https://github.com/eesyfep/AGY-run/discussions
+    about: Ask questions about multi-CLI routing, MCP config, or agy-swap integration.
+  - name: Documentation & Quickstart
+    url: https://github.com/eesyfep/AGY-run#readme
+    about: Read installation instructions, architecture notes, and configuration examples.

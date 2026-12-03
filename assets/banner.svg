@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="380" viewBox="0 0 1280 380" role="img" aria-labelledby="agy-banner-title agy-banner-desc">
+  <title id="agy-banner-title">AGY-run</title>
+  <desc id="agy-banner-desc">AGY-run banner: a zero-dependency multi-CLI bridge for AI coding agents. Antigravity, Claude Code, Kiro and Codex share one cross-process swap lock.</desc>
+  <defs>
+    <linearGradient id="agyBanBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1020"/>
+      <stop offset="0.55" stop-color="#121735"/>
+      <stop offset="1" stop-color="#1C1240"/>
+    </linearGradient>
+    <radialGradient id="agyBanGlowA" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#22D3EE" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="agyBanGlowB" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#A855F7" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#A855F7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="agyBanAccent" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#22D3EE"/>
+      <stop offset="0.55" stop-color="#818CF8"/>
+      <stop offset="1" stop-color="#F472B6"/>
+    </linearGradient>
+    <linearGradient id="agyBanTitle" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F8FAFC"/>
+      <stop offset="1" stop-color="#C7D2FE"/>
+    </linearGradient>
+    <linearGradient id="agyBanTile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0F172A"/>
+      <stop offset="1" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <pattern id="agyBanDots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#FFFFFF" fill-opacity="0.06"/>
+    </pattern>
+    <clipPath id="agyBanClip">
+      <rect x="0" y="0" width="1280" height="380" rx="28"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#agyBanClip)">
+    <!-- background card -->
+    <rect x="0" y="0" width="1280" height="380" fill="url(#agyBanBg)"/>
+    <rect x="0" y="0" width="1280" height="380" fill="url(#agyBanDots)"/>
+    <circle cx="150" cy="60" r="260" fill="url(#agyBanGlowA)"/>
+    <circle cx="1120" cy="300" r="300" fill="url(#agyBanGlowB)"/>
+  </g>
+  <rect x="0.75" y="0.75" width="1278.5" height="378.5" rx="27.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5"/>
+
+  <!-- logo mark (same geometry as assets/logo.svg, scaled) -->
+  <g transform="translate(64 110) scale(0.625)">
+    <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#agyBanTile)"/>
+    <rect x="8.75" y="8.75" width="238.5" height="238.5" rx="55.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
+    <circle cx="128" cy="140" r="84" fill="none" stroke="url(#agyBanAccent)" stroke-width="2.5" stroke-dasharray="4 9" stroke-linecap="round" opacity="0.55"/>
+    <path d="M74 192 L128 64 L182 192" fill="none" stroke="url(#agyBanAccent)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M101 152 H151" fill="none" stroke="#F8FAFC" stroke-width="9" stroke-linecap="round"/>
+    <path d="M141 141 L155 152 L141 163" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="128" cy="62" r="13" fill="#22D3EE" stroke="#0F172A" stroke-width="5"/>
+    <circle cx="72" cy="194" r="13" fill="#818CF8" stroke="#0F172A" stroke-width="5"/>
+    <circle cx="184" cy="194" r="13" fill="#F472B6" stroke="#0F172A" stroke-width="5"/>
+  </g>
+
+  <!-- headline -->
+  <g font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, 'Noto Sans', sans-serif">
+    <text x="262" y="166" font-size="72" font-weight="800" fill="url(#agyBanTitle)" letter-spacing="-1">AGY-run</text>
+    <text x="264" y="208" font-size="23" font-weight="600" fill="#E2E8F0">Zero-dependency multi-CLI bridge for AI coding agents</text>
+    <text x="264" y="240" font-size="16" fill="#94A3B8">Antigravity · Claude Code · Kiro · Codex, sharing one cross-process swap lock</text>
+
+    <!-- feature pills -->
+    <g font-size="13" font-weight="600">
+      <rect x="264" y="266" width="154" height="30" rx="15" fill="#22D3EE" fill-opacity="0.12" stroke="#22D3EE" stroke-opacity="0.55"/>
+      <text x="341" y="286" text-anchor="middle" fill="#A5F3FC">Python stdlib only</text>
+
+      <rect x="428" y="266" width="146" height="30" rx="15" fill="#818CF8" fill-opacity="0.12" stroke="#818CF8" stroke-opacity="0.55"/>
+      <text x="501" y="286" text-anchor="middle" fill="#C7D2FE">MCP stdio servers</text>
+
+      <rect x="584" y="266" width="154" height="30" rx="15" fill="#C084FC" fill-opacity="0.12" stroke="#C084FC" stroke-opacity="0.55"/>
+      <text x="661" y="286" text-anchor="middle" fill="#E9D5FF">429-aware failover</text>
+
+      <rect x="748" y="266" width="188" height="30" rx="15" fill="#F472B6" fill-opacity="0.12" stroke="#F472B6" stroke-opacity="0.55"/>
+      <text x="842" y="286" text-anchor="middle" fill="#FBCFE8">Windows · macOS · Linux</text>
+    </g>
+
+    <text x="264" y="340" font-size="13" fill="#64748B">github.com/eesyfep/AGY-run</text>
+  </g>
+
+  <!-- topology: four hosts around one shared lock -->
+  <g>
+    <g stroke="url(#agyBanAccent)" stroke-width="2" stroke-dasharray="5 7" stroke-linecap="round" fill="none" opacity="0.8">
+      <path d="M1036 112 L1092 170"/>
+      <path d="M1194 112 L1138 170"/>
+      <path d="M1036 268 L1092 210"/>
+      <path d="M1194 268 L1138 210"/>
+    </g>
+
+    <!-- central lock -->
+    <circle cx="1115" cy="190" r="44" fill="#0F172A" stroke="url(#agyBanAccent)" stroke-width="3"/>
+    <circle cx="1115" cy="190" r="56" fill="none" stroke="#818CF8" stroke-opacity="0.25" stroke-width="1.5"/>
+    <path d="M1103 186 V176 a12 12 0 0 1 24 0 V186" fill="none" stroke="#F8FAFC" stroke-width="4.5" stroke-linecap="round"/>
+    <rect x="1097" y="185" width="36" height="26" rx="6" fill="#F8FAFC"/>
+    <circle cx="1115" cy="196" r="3.5" fill="#1E1B4B"/>
+    <rect x="1113.5" y="197" width="3" height="7" rx="1.5" fill="#1E1B4B"/>
+
+    <!-- host nodes -->
+    <g font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle" letter-spacing="0.5">
+      <circle cx="1022" cy="98" r="28" fill="#0F172A" stroke="#22D3EE" stroke-width="2.5"/>
+      <text x="1022" y="102" fill="#A5F3FC">AGY</text>
+
+      <circle cx="1208" cy="98" r="28" fill="#0F172A" stroke="#818CF8" stroke-width="2.5"/>
+      <text x="1208" y="102" fill="#C7D2FE">CLAUDE</text>
+
+      <circle cx="1022" cy="282" r="28" fill="#0F172A" stroke="#C084FC" stroke-width="2.5"/>
+      <text x="1022" y="286" fill="#E9D5FF">KIRO</text>
+
+      <circle cx="1208" cy="282" r="28" fill="#0F172A" stroke="#F472B6" stroke-width="2.5"/>
+      <text x="1208" y="286" fill="#FBCFE8">CODEX</text>
+    </g>
+  </g>
+</svg>

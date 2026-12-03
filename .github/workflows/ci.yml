@@ -1,0 +1,156 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit tests from source (zero runtime dependencies)
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -v
+
+      - name: Install package in isolated environment
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+
+      - name: Verify CLI entry points and MCP stdio handshakes
+        shell: python
+        run: |
+          import importlib.metadata
+          import json
+          import shutil
+          import subprocess
+          import sys
+
+          # 1. Verify zero runtime dependencies declared in package metadata
+          reqs = importlib.metadata.requires("agy-run") or []
+          assert not reqs, f"Expected zero runtime dependencies, got: {reqs}"
+
+          # 2. Verify CLI entry points and module execution
+          for cmd in (
+              ["agy-run", "--version"],
+              ["agy-run", "--help"],
+              [sys.executable, "-m", "agy_run", "--help"],
+          ):
+              proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+              assert proc.returncode == 0, f"{cmd} failed ({proc.returncode}): {proc.stderr}"
+
+          # 3. Verify all three MCP stdio servers complete initialize + tools/list
+          mcp_servers = [
+              ("agy-mcp", "ask_agy"),
+              ("claude-cli-mcp", "ask_claude"),
+              ("kiro-cli-mcp", "ask_kiro"),
+          ]
+          payload = "\n".join([
+              json.dumps({
+                  "jsonrpc": "2.0",
+                  "id": 1,
+                  "method": "initialize",
+                  "params": {
+                      "protocolVersion": "2024-11-05",
+                      "capabilities": {},
+                      "clientInfo": {"name": "ci-smoke", "version": "1.0.0"},
+                  },
+              }),
+              json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+              json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}),
+          ]) + "\n"
+
+          for exe_name, expected_tool in mcp_servers:
+              resolved = shutil.which(exe_name)
+              assert resolved, f"Entry point not found on PATH: {exe_name}"
+              proc = subprocess.run(
+                  [resolved],
+                  input=payload,
+                  capture_output=True,
+                  text=True,
+                  encoding="utf-8",
+                  timeout=30,
+              )
+              assert proc.returncode == 0, f"{exe_name} exited with {proc.returncode}: {proc.stderr}"
+              responses = [
+                  json.loads(line)
+                  for line in proc.stdout.splitlines()
+                  if line.strip()
+              ]
+              by_id = {msg.get("id"): msg for msg in responses if "id" in msg}
+              assert 1 in by_id and "result" in by_id[1], f"{exe_name} initialize failed: {responses}"
+              assert 2 in by_id and "result" in by_id[2], f"{exe_name} tools/list failed: {responses}"
+              tool_names = [t["name"] for t in by_id[2]["result"].get("tools", [])]
+              assert expected_tool in tool_names, f"{exe_name} missing tool {expected_tool}: {tool_names}"
+              print(f"[ok] {exe_name} ({resolved}) -> tools={tool_names}")
+
+      - name: Run unit tests against installed package
+        run: python -m unittest discover -s tests -v
+
+  validate-assets-and-metadata:
+    name: Validate SVGs and JSON metadata
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate SVG XML and JSON files
+        shell: python
+        run: |
+          import json
+          import re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          svgs = sorted(Path("assets").glob("*.svg"))
+          assert svgs, "Expected SVG assets under assets/"
+          for svg in svgs:
+              root = ET.parse(svg).getroot()
+              assert root.tag.endswith("svg"), f"Unexpected root tag in {svg}: {root.tag}"
+              print(f"[ok] SVG valid: {svg}")
+
+          json_files = [Path("docs/github-metadata.json")] + sorted(Path("examples").rglob("*.json"))
+          for jf in json_files:
+              data = json.loads(jf.read_text(encoding="utf-8"))
+              assert isinstance(data, dict), f"Expected JSON object in {jf}"
+              print(f"[ok] JSON valid: {jf}")
+
+          meta = json.loads(Path("docs/github-metadata.json").read_text(encoding="utf-8"))
+          for topic in meta["topics"]:
+              assert re.fullmatch(r"[a-z0-9-]+", topic), f"Invalid GitHub topic: {topic}"
+          for label in meta["labels"]:
+              assert re.fullmatch(r"[0-9a-fA-F]{6}", label["color"]), f"Invalid label hex: {label}"
+              assert len(label["description"]) <= 100, f"Label description >100 chars: {label['name']}"
+          print(f"[ok] github-metadata.json validated ({len(meta['topics'])} topics, {len(meta['labels'])} labels)")

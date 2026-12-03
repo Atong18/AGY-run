@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="agy-logo-title agy-logo-desc">
+  <title id="agy-logo-title">AGY-run</title>
+  <desc id="agy-logo-desc">AGY-run logo: a stylised letter A whose three corners are model nodes, joined by a swap arrow, on a dark rounded tile.</desc>
+  <defs>
+    <linearGradient id="agyLogoBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0F172A"/>
+      <stop offset="1" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <radialGradient id="agyLogoGlow" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#6366F1" stop-opacity="0.40"/>
+      <stop offset="1" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="agyLogoAccent" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#22D3EE"/>
+      <stop offset="0.55" stop-color="#818CF8"/>
+      <stop offset="1" stop-color="#F472B6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- tile -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#agyLogoBg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#agyLogoGlow)"/>
+  <rect x="8.75" y="8.75" width="238.5" height="238.5" rx="55.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.5"/>
+
+  <!-- orbit: shared lock ring -->
+  <circle cx="128" cy="140" r="84" fill="none" stroke="url(#agyLogoAccent)" stroke-width="2.5" stroke-dasharray="4 9" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- letter A -->
+  <path d="M74 192 L128 64 L182 192" fill="none" stroke="url(#agyLogoAccent)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- crossbar: swap arrow -->
+  <path d="M101 152 H151" fill="none" stroke="#F8FAFC" stroke-width="9" stroke-linecap="round"/>
+  <path d="M141 141 L155 152 L141 163" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- model nodes -->
+  <circle cx="128" cy="62" r="13" fill="#22D3EE" stroke="#0F172A" stroke-width="5"/>
+  <circle cx="72" cy="194" r="13" fill="#818CF8" stroke="#0F172A" stroke-width="5"/>
+  <circle cx="184" cy="194" r="13" fill="#F472B6" stroke="#0F172A" stroke-width="5"/>
+</svg>

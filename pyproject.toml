@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agy-run"
+dynamic = ["version"]
+description = "Zero-dependency cross-process account-swap guard, auto-resume CLI wrapper and anti-recursion MCP bridges for Antigravity (agy), Claude Code and Kiro CLIs."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "AGY-run Contributors" }]
+keywords = [
+    "antigravity",
+    "agy",
+    "mcp",
+    "model-context-protocol",
+    "claude-code",
+    "kiro",
+    "cli-wrapper",
+    "rate-limit",
+    "account-rotation",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development",
+    "Topic :: Utilities",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/eesyfep/AGY-run"
+Repository = "https://github.com/eesyfep/AGY-run"
+Issues = "https://github.com/eesyfep/AGY-run/issues"
+
+[project.scripts]
+agy-run = "agy_run.cli:main"
+agy-mcp = "agy_run.agy_mcp:main"
+claude-cli-mcp = "agy_run.claude_mcp:main"
+kiro-cli-mcp = "agy_run.kiro_mcp:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "agy_run.__version__" }

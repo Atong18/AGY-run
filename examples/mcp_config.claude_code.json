@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "agy": {
+      "command": "agy-mcp",
+      "args": []
+    },
+    "kiro-cli": {
+      "command": "kiro-cli-mcp",
+      "args": []
+    },
+    "codex": {
+      "command": "codex",
+      "args": ["mcp-server"]
+    }
+  }
+}

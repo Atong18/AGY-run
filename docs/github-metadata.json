@@ -1,0 +1,146 @@
+{
+  "repository": "eesyfep/AGY-run",
+  "url": "https://github.com/eesyfep/AGY-run",
+  "description": "Zero-dependency Python multi-CLI MCP bridge and cross-process 429 account-swap guard for Antigravity, Claude Code, Kiro, and Codex.",
+  "topics": [
+    "antigravity",
+    "agy",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "claude-code",
+    "kiro",
+    "codex",
+    "ai-agents",
+    "cli-wrapper",
+    "rate-limit",
+    "account-rotation",
+    "zero-dependencies",
+    "python"
+  ],
+  "labels": [
+    {
+      "name": "bug",
+      "color": "d73a4a",
+      "description": "Something isn't working / 功能缺陷或异常行为",
+      "description_en": "Something isn't working as expected",
+      "description_zh": "功能缺陷或异常行为"
+    },
+    {
+      "name": "enhancement",
+      "color": "a2eeef",
+      "description": "New feature or improvement / 新功能或体验优化",
+      "description_en": "New feature or improvement request",
+      "description_zh": "新功能或体验优化"
+    },
+    {
+      "name": "mcp-bridge",
+      "color": "6f42c1",
+      "description": "MCP stdio servers (agy-mcp, claude-cli-mcp, kiro-cli-mcp) / MCP 桥接服务",
+      "description_en": "Changes or issues in MCP stdio servers (agy-mcp, claude-cli-mcp, kiro-cli-mcp)",
+      "description_zh": "MCP stdio 桥接服务相关（agy-mcp / claude-cli-mcp / kiro-cli-mcp）"
+    },
+    {
+      "name": "swap-guard",
+      "color": "0e8a16",
+      "description": "Cross-process lock, family_seqs & 429 failover / 跨进程锁与切号调度",
+      "description_en": "Cross-process file lock, monotonic family_seqs, and 429 quota failover",
+      "description_zh": "跨进程文件互斥锁、单调 family_seqs 与 429 配额切号调度"
+    },
+    {
+      "name": "cli-wrapper",
+      "color": "1d76db",
+      "description": "agy-run archive/passthrough wrapper & discovery / CLI 包装器与路径探测",
+      "description_en": "agy-run CLI wrapper, conversation resume, and executable discovery",
+      "description_zh": "agy-run 命令行包装器、会话续跑与可执行文件探测"
+    },
+    {
+      "name": "windows",
+      "color": "0075ca",
+      "description": "Windows-specific behavior (msvcrt, os.replace, .exe) / Windows 平台专项",
+      "description_en": "Windows-specific behavior (msvcrt locking, os.replace retries, native .exe)",
+      "description_zh": "Windows 平台专项（msvcrt 锁、os.replace 重试、原生 .exe）"
+    },
+    {
+      "name": "macos",
+      "color": "5319e7",
+      "description": "macOS-specific behavior (fcntl, Homebrew/PATH) / macOS 平台专项",
+      "description_en": "macOS-specific behavior and installation paths",
+      "description_zh": "macOS 平台专项与安装路径适配"
+    },
+    {
+      "name": "linux",
+      "color": "fbca04",
+      "description": "Linux / WSL-specific behavior / Linux 与 WSL 平台专项",
+      "description_en": "Linux and WSL-specific behavior",
+      "description_zh": "Linux 与 WSL 平台专项"
+    },
+    {
+      "name": "security",
+      "color": "b60205",
+      "description": "Hardening, anti-recursion & input validation / 安全加固与防套娃校验",
+      "description_en": "Security hardening, anti-recursion guardrails, and CLI option validation",
+      "description_zh": "安全加固、防套娃护栏与命令行参数注入校验"
+    },
+    {
+      "name": "documentation",
+      "color": "0969da",
+      "description": "Docs, READMEs, architecture diagrams / 文档、双语 README 与架构图",
+      "description_en": "Improvements or additions to READMEs, docs, and diagrams",
+      "description_zh": "文档、双语 README 与架构图完善"
+    },
+    {
+      "name": "examples",
+      "color": "bfd4f2",
+      "description": "MCP configs, slash commands & routing rules / 示例配置与快捷指令",
+      "description_en": "Sample MCP configs, slash commands, skills, and routing rules",
+      "description_zh": "示例 MCP 配置、斜杠命令、技能与路由规则"
+    },
+    {
+      "name": "ci",
+      "color": "c5def5",
+      "description": "GitHub Actions, packaging & test matrix / CI 流水线与跨平台打包",
+      "description_en": "GitHub Actions workflows, packaging, and cross-platform test matrix",
+      "description_zh": "GitHub Actions 工作流、打包与跨平台测试矩阵"
+    },
+    {
+      "name": "good first issue",
+      "color": "7057ff",
+      "description": "Good for newcomers / 适合新手参与的入门任务",
+      "description_en": "Well-scoped task suitable for first-time contributors",
+      "description_zh": "范围清晰、适合首次贡献者参与的入门任务"
+    },
+    {
+      "name": "help wanted",
+      "color": "008672",
+      "description": "Extra community attention needed / 欢迎社区协助推进",
+      "description_en": "Extra attention and community contributions are welcome",
+      "description_zh": "欢迎社区开发者协助推进的问题或需求"
+    },
+    {
+      "name": "triage",
+      "color": "d876e3",
+      "description": "Needs initial review and categorization / 待维护者初步分类确认",
+      "description_en": "Needs initial review and categorization by maintainers",
+      "description_zh": "待维护者初步审核与分类确认"
+    },
+    {
+      "name": "duplicate",
+      "color": "cfd3d7",
+      "description": "Duplicate of another issue or PR / 重复的 Issue 或 PR",
+      "description_en": "This issue or pull request already exists",
+      "description_zh": "与已有 Issue 或 PR 重复"
+    },
+    {
+      "name": "wontfix",
+      "color": "e4e669",
+      "description": "Out of scope or intentionally unchanged / 超出范围或按设计不予修改",
+      "description_en": "Out of scope or will not be changed by design",
+      "description_zh": "超出项目范围或按设计原则不予修改"
+    }
+  ],
+  "sync_commands": {
+    "repo_metadata": "gh repo edit eesyfep/AGY-run --description \"Zero-dependency Python multi-CLI MCP bridge and cross-process 429 account-swap guard for Antigravity, Claude Code, Kiro, and Codex.\" --add-topic antigravity,agy,mcp,mcp-server,model-context-protocol,claude-code,kiro,codex,ai-agents,cli-wrapper,rate-limit,account-rotation,zero-dependencies,python",
+    "labels_python": "python -c \"import json, subprocess; m=json.load(open('docs/github-metadata.json', encoding='utf-8')); [subprocess.run(['gh','label','create',l['name'],'--repo',m['repository'],'--color',l['color'],'--description',l['description'],'--force'], check=True) for l in m['labels']]\""
+  }
+}
