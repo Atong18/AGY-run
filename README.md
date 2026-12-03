@@ -15,7 +15,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT 许可证"></a>
 </p>
 
-<p><b>不走反代、零第三方依赖：让 Claude Code 直接调度你的 Gemini Ultra / Pro、Kiro、Codex 协同干活，遇 429 自动切号并无缝续跑。</b></p>
+<p><b>0反代、0第三方依赖：让 Claude Code 直接调度你的 Gemini Ultra / Pro、Kiro、Codex 协同干活，遇 429 自动切号并无缝续跑。</b></p>
 
 <p>
   <a href="#核心功能">核心功能</a> ·
