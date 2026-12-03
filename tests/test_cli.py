@@ -368,6 +368,84 @@ print(json.dumps({{"status": "SUCCESS", "conversation_id": "c-fam", "response": 
             os.close(r_fd)
             os.close(w_fd)
 
+    def test_large_prompt_file_streams_via_stdin_without_argv_overflow(self) -> None:
+        capture = self.tmp / "big_capture.json"
+        fake_agy = self._write_fake_agy(
+            f"""
+import json, sys
+from pathlib import Path
+stdin_data = sys.stdin.read()
+Path({str(capture)!r}).write_text(json.dumps({{"argv": sys.argv[1:], "stdin_len": len(stdin_data)}}), encoding="utf-8")
+print(json.dumps({{"status": "SUCCESS", "conversation_id": "c-big", "num_turns": 1, "response": "big ok"}}))
+"""
+        )
+        big_file = self.tmp / "big_prompt.md"
+        big_payload = "X" * 40_000
+        big_file.write_text(big_payload, encoding="utf-8")
+
+        # Without --output-format json/stream-json, oversized --prompt-file exits cleanly with usage error (2)
+        r_plain = _run_cli(
+            ["--prompt-file", str(big_file), "--", "--model", "gemini-4-neon-high"],
+            env=self._base_env(fake_agy),
+        )
+        self.assertEqual(r_plain.returncode, 2)
+        self.assertIn("--output-format json", r_plain.stderr)
+
+        # With --output-format json, oversized --prompt-file bypasses argv via stdin (no WinError 206 / E2BIG)
+        res = _run_cli(
+            ["--prompt-file", str(big_file), "--", "--model", "gemini-4-neon-high", "--output-format", "json"],
+            env=self._base_env(fake_agy),
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        got = json.loads(capture.read_text(encoding="utf-8"))
+        self.assertNotIn("-p", got["argv"])
+        self.assertEqual(got["stdin_len"], 40_000)
+
+    def test_post_swap_cross_account_resume_rejection_falls_back_to_fresh_session(self) -> None:
+        state_file = self.tmp / "calls_fallback.json"
+        fake_agy = self._write_fake_agy(
+            f"""
+import json, sys
+from pathlib import Path
+sf = Path({str(state_file)!r})
+calls = json.loads(sf.read_text(encoding="utf-8")) if sf.exists() else []
+calls.append({{"argv": sys.argv[1:], "stdin": sys.stdin.read() if not sys.stdin.isatty() else ""}})
+sf.write_text(json.dumps(calls), encoding="utf-8")
+
+if len(calls) == 1:
+    print(json.dumps({{"event": "result", "result": {{"status": "ERROR", "conversation_id": "conv-acct-a", "num_turns": 1, "error": "HTTP/2 429 RESOURCE_EXHAUSTED"}}}}))
+    sys.exit(1)
+if len(calls) == 2:
+    # New account rejects old account's conversation_id
+    print(json.dumps({{"event": "result", "result": {{"status": "ERROR", "conversation_id": "conv-acct-a", "num_turns": 0, "error": 'conversation "conv-acct-a" not found'}}}}))
+    sys.exit(1)
+print(json.dumps({{"event": "result", "result": {{"status": "SUCCESS", "conversation_id": "conv-acct-b", "num_turns": 1, "response": "fresh ok"}}}}))
+"""
+        )
+        res = _run_cli(
+            [
+                "--retry-delay",
+                "0",
+                "--",
+                "--model",
+                "gemini-4-neon-high",
+                "--output-format",
+                "stream-json",
+                "-p",
+                "original task",
+            ],
+            env=self._base_env(fake_agy),
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("fresh ok", res.stdout)
+        calls = json.loads(state_file.read_text(encoding="utf-8"))
+        self.assertEqual(len(calls), 3)
+        self.assertIn("--conversation", calls[1]["argv"])
+        self.assertIn("conv-acct-a", calls[1]["argv"])
+        # Attempt 3 fell back to fresh session (no --conversation) with original prompt restored
+        self.assertNotIn("--conversation", calls[2]["argv"])
+        self.assertIn("original task", calls[2]["argv"])
+
 
 if __name__ == "__main__":
     unittest.main()

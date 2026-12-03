@@ -64,6 +64,15 @@ QUOTA_ERROR_PHRASES = (
     "capacity exhausted",
 )
 
+_RESUME_REJECT_RE = re.compile(
+    r"(?:conversation|session)[^\n]{0,120}(?:not\s+found|does\s+not\s+exist|invalid|unknown|"
+    r"permission\s+denied|access\s+denied|forbidden|unauthorized|not\s+owned|"
+    r"does\s+not\s+belong|cannot\s+be\s+resumed)"
+    r"|cannot\s+resume\b"
+    r"|failed\s+to\s+(?:load|open|resume)\s+(?:conversation|session)\b",
+    re.IGNORECASE,
+)
+
 
 # ---------------------------------------------------------------------------
 # Paths (resolved lazily so env overrides apply at call time)
@@ -125,6 +134,14 @@ def is_quota_error(text: str) -> bool:
     return bool(HTTP_429_RE.search(raw))
 
 
+def is_resume_rejection_error(text: str) -> bool:
+    """True when ``agy`` rejects resuming a conversation ID (e.g. across accounts after a swap)."""
+    raw = text or ""
+    if not raw.strip() or is_quota_error(raw):
+        return False
+    return bool(_RESUME_REJECT_RE.search(raw))
+
+
 def extract_error_surface(stderr_text: str, parsed: dict[str, Any], resp_text: str, is_err: bool) -> str:
     """Collect only real error channels (never scan successful answer bodies)."""
     parts: list[str] = []
@@ -139,11 +156,38 @@ def extract_error_surface(stderr_text: str, parsed: dict[str, Any], resp_text: s
 
 
 _AGY_KEYS = ("response", "conversation_id", "status", "result", "error")
+_AGY_RESULT_KEYS = ("response", "status", "result", "error")
 
 
-def _unpack_agy_dict(data: dict[str, Any]) -> tuple[str, str | None, bool, str | None, dict[str, Any]]:
-    resp = str(data.get("response") or data.get("result") or "")
+def _extract_stream_conv_id(data: dict[str, Any]) -> str | None:
     sid = data.get("conversation_id") or data.get("session_id")
+    if isinstance(sid, str) and sid.strip():
+        return sid.strip()
+    for nested_key in ("result", "step_update", "init"):
+        nested = data.get(nested_key)
+        if isinstance(nested, dict):
+            nsid = nested.get("conversation_id") or nested.get("session_id")
+            if isinstance(nsid, str) and nsid.strip():
+                return nsid.strip()
+    return None
+
+
+def _unpack_agy_dict(
+    data: dict[str, Any],
+    *,
+    fallback_sid: str | None = None,
+) -> tuple[str, str | None, bool, str | None, dict[str, Any]]:
+    # Unwrap `agy --output-format stream-json` result envelopes:
+    # {"event": "result", "result": {"conversation_id": ..., "status": ..., "response": ...}}
+    if isinstance(data.get("result"), dict):
+        inner = dict(data["result"])
+        top_sid = data.get("conversation_id") or data.get("session_id")
+        if top_sid and not (inner.get("conversation_id") or inner.get("session_id")):
+            inner["conversation_id"] = top_sid
+        data = inner
+
+    resp = str(data.get("response") or data.get("result") or "")
+    sid = data.get("conversation_id") or data.get("session_id") or fallback_sid
     status = str(data.get("status") or "").upper()
     is_err = bool(data.get("is_error")) or (status not in ("", "SUCCESS", "OK", "COMPLETED"))
     note = f"turns: {data['num_turns']}" if data.get("num_turns") is not None else None
@@ -154,35 +198,49 @@ def _unpack_agy_dict(data: dict[str, Any]) -> tuple[str, str | None, bool, str |
 
 
 def parse_agy_json(raw_stdout: str) -> tuple[str, str | None, bool, str | None, dict[str, Any]]:
-    """Parse ``agy --output-format json`` output.
+    """Parse ``agy --output-format json`` and ``stream-json`` output.
 
     Returns ``(response_text, conversation_id, is_error, note, parsed_dict)``.
-    Scans lines from the end first (stream / log noise tolerant), then falls back
-    to a pretty-printed multi-line JSON object.
+    Scans lines from the end first (stream / log noise tolerant), unwraps
+    ``stream-json`` ``result`` envelopes, preserves ``conversation_id`` from
+    partial streams, and falls back to pretty-printed multi-line JSON.
     """
     text = (raw_stdout or "").strip()
     if not text:
         return "", None, False, None, {}
 
-    for ln in reversed([ln.strip() for ln in text.splitlines() if ln.strip()]):
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    parsed_objs: list[dict[str, Any]] = []
+    stream_sid: str | None = None
+    for ln in reversed(lines):
         if not ln.startswith("{"):
             continue
         try:
             data = json.loads(ln)
         except json.JSONDecodeError:
             continue
-        if isinstance(data, dict) and any(k in data for k in _AGY_KEYS):
-            return _unpack_agy_dict(data)
+        if not isinstance(data, dict):
+            continue
+        if not stream_sid:
+            stream_sid = _extract_stream_conv_id(data)
+        parsed_objs.append(data)
+
+    for data in parsed_objs:
+        if any(k in data for k in _AGY_RESULT_KEYS):
+            return _unpack_agy_dict(data, fallback_sid=stream_sid)
+    for data in parsed_objs:
+        if any(k in data for k in _AGY_KEYS):
+            return _unpack_agy_dict(data, fallback_sid=stream_sid)
 
     first, last = text.find("{"), text.rfind("}")
     if first != -1 and last > first:
         try:
             data = json.loads(text[first : last + 1])
             if isinstance(data, dict) and any(k in data for k in _AGY_KEYS):
-                return _unpack_agy_dict(data)
+                return _unpack_agy_dict(data, fallback_sid=stream_sid)
         except json.JSONDecodeError:
             pass
-    return text, None, False, None, {}
+    return text, stream_sid, False, None, {}
 
 
 # ---------------------------------------------------------------------------

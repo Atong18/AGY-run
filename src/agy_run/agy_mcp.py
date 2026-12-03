@@ -34,6 +34,7 @@ from agy_run.swap_guard import (
     get_swap_snapshot,
     infer_swap_family,
     is_quota_error,
+    is_resume_rejection_error,
     parse_agy_json,
 )
 
@@ -173,6 +174,8 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
     swap_count = 0
     swap_actions: list[str] = []
     swap_fail_note = ""
+    resumed_after_swap = False
+    fresh_fallback_used = False
     overall_start = time.monotonic()
     deadline = overall_start + float(timeout_s)
 
@@ -190,9 +193,9 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
             )
 
         snap = get_swap_snapshot(family)
+        # Pass prompt via stdin (supported by `agy --output-format json`) to avoid OS
+        # command-line length limits (Windows 32 KB / Linux 128 KB) and process-list leaks.
         cmd = agy_cmd + [
-            "-p",
-            current_prompt,
             "--output-format",
             "json",
             "--mode",
@@ -205,7 +208,7 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         if effort:
             cmd.extend(["--effort", effort])
 
-        res = run_cli_process(cmd, cwd=work_dir, stdin_text=None, timeout_s=max(5.0, remaining_s))
+        res = run_cli_process(cmd, cwd=work_dir, stdin_text=current_prompt, timeout_s=max(5.0, remaining_s))
         total_duration = round(time.monotonic() - overall_start, 2)
 
         if res["timed_out"]:
@@ -228,6 +231,20 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         failed = (not res["ok"]) or json_err
         err_surface = extract_error_surface(res["stderr"], parsed, resp_text, failed)
 
+        if (
+            failed
+            and resumed_after_swap
+            and not fresh_fallback_used
+            and is_resume_rejection_error(err_surface)
+            and (deadline - time.monotonic()) >= 5.0
+        ):
+            fresh_fallback_used = True
+            resumed_after_swap = False
+            current_sid = ""
+            current_prompt = prompt
+            swap_actions.append("fresh-session-fallback")
+            continue
+
         if failed and is_quota_error(err_surface):
             if swap_count < MAX_AUTO_SWAP_RETRIES:
                 rem_for_swap = deadline - time.monotonic() - SWAP_RETRY_DELAY_SECONDS - 5.0
@@ -243,10 +260,12 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     )
                     if swap_info["ok"]:
                         swap_count += 1
+                        fresh_fallback_used = False
                         swap_actions.append(str(swap_info["action"]))
                         had_progress = bool(parsed_sid) and int(parsed.get("num_turns") or 0) > 0
                         if effective_sid:
                             current_sid = effective_sid
+                            resumed_after_swap = True
                         if had_progress:
                             current_prompt = _CONTINUE_PROMPT
                         sleep_s = min(SWAP_RETRY_DELAY_SECONDS, max(0.0, deadline - time.monotonic() - 5.0))

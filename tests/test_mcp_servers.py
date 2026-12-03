@@ -165,6 +165,56 @@ print(json.dumps({{"status": "SUCCESS", "conversation_id": "s-1", "num_turns": 2
         self.assertIn("--resume", calls[1])
         self.assertIn("s-1", calls[1])
 
+    def test_agy_mcp_large_prompt_via_stdin_and_post_swap_fresh_fallback(self) -> None:
+        state_file = self.tmp / "agy_fallback_calls.json"
+        fake_agy = self.tmp / "fake_agy_fallback.py"
+        fake_agy.write_text(
+            f"""
+import json, sys
+from pathlib import Path
+sf = Path({str(state_file)!r})
+calls = json.loads(sf.read_text(encoding="utf-8")) if sf.exists() else []
+calls.append({{"argv": sys.argv[1:], "stdin": sys.stdin.read()}})
+sf.write_text(json.dumps(calls), encoding="utf-8")
+if len(calls) == 1:
+    print(json.dumps({{"status": "ERROR", "conversation_id": "s-old", "num_turns": 1, "error": "RESOURCE_EXHAUSTED"}}))
+    sys.exit(1)
+if len(calls) == 2:
+    print(json.dumps({{"status": "ERROR", "conversation_id": "s-old", "num_turns": 0, "error": 'conversation "s-old" not found'}}))
+    sys.exit(1)
+print(json.dumps({{"status": "SUCCESS", "conversation_id": "s-new", "num_turns": 1, "response": "recovered fresh"}}))
+""",
+            encoding="utf-8",
+        )
+        fake_swap = self.tmp / "fake_swap_fb.py"
+        fake_swap.write_text("print('swapped ok')\n", encoding="utf-8")
+
+        big_prompt = "P" * 40_000
+        env = {
+            "AGY_EXE": str(fake_agy),
+            "AGY_SWAP_EXE": str(fake_swap),
+            "AGY_SWAP_GUARD_DIR": str(self.tmp / "guard_fb"),
+        }
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(agy_mcp, "SWAP_RETRY_DELAY_SECONDS", 0.0),
+        ):
+            res = agy_mcp.handle_tool_call("ask_agy", {"prompt": big_prompt, "cd": str(self.tmp)})
+
+        self.assertFalse(res["isError"], res["content"][0]["text"])
+        body = res["content"][0]["text"]
+        self.assertIn("recovered fresh", body)
+        self.assertIn("session_id: s-new", body)
+        self.assertIn("fresh-session-fallback", body)
+
+        calls = json.loads(state_file.read_text(encoding="utf-8"))
+        self.assertEqual(len(calls), 3)
+        self.assertNotIn("-p", calls[0]["argv"])
+        self.assertEqual(len(calls[0]["stdin"]), 40_000)
+        self.assertIn("--resume", calls[1]["argv"])
+        self.assertNotIn("--resume", calls[2]["argv"])
+        self.assertEqual(len(calls[2]["stdin"]), 40_000)
+
     def test_claude_mcp_disables_nested_mcp_and_parses_json(self) -> None:
         capture = self.tmp / "claude_capture.json"
         fake_claude = self.tmp / "fake_claude.py"
@@ -230,12 +280,33 @@ print(json.dumps({{"params": {{"update": {{"sessionUpdate": "agent_message", "co
         self.assertEqual(got["stdin"], "draft spec")
         self.assertIn("--trust-tools", got["argv"])
         self.assertIn(kiro_mcp.KIRO_READONLY_TOOLS, got["argv"])
+        self.assertIn("--v3", got["argv"])
         self.assertIn("--mode", got["argv"])
         self.assertIn("spec", got["argv"])
+
+    def test_kiro_mcp_success_mentioning_login_is_not_misclassified_as_auth_error(self) -> None:
+        fake_kiro = self.tmp / "fake_kiro_login_doc.py"
+        fake_kiro.write_text(
+            """
+import json
+print(json.dumps({"type": "assistant_delta", "data": {"sessionId": "kr-doc", "delta": "If not logged in, run kiro-cli login."}}))
+print(json.dumps({"type": "result", "data": {"text": "If not logged in, run kiro-cli login."}}))
+""",
+            encoding="utf-8",
+        )
+        with mock.patch.dict(os.environ, {"KIRO_EXE": str(fake_kiro)}):
+            res = kiro_mcp.handle_tool_call("ask_kiro", {"prompt": "review docs", "cd": str(self.tmp)})
+
+        self.assertFalse(res["isError"], res["content"][0]["text"])
+        body = res["content"][0]["text"]
+        # Duplicate final summary event should not double-print the assistant text
+        self.assertEqual(body.count("If not logged in, run kiro-cli login."), 1)
+        self.assertIn("session_id: kr-doc", body)
 
     def test_kiro_stream_parser_handles_data_envelope_and_run_error(self) -> None:
         raw_ok = "\n".join(
             [
+                json.dumps({"type": "message", "data": {"role": "user", "text": "echoed user prompt"}}),
                 json.dumps({"type": "assistant_delta", "data": {"sessionId": "kr-data-1", "delta": "Hello "}}),
                 json.dumps({"type": "result", "data": {"text": "Kiro"}}),
             ]
@@ -250,6 +321,18 @@ print(json.dumps({{"params": {{"update": {{"sessionUpdate": "agent_message", "co
         err_text, err_sid = kiro_mcp.parse_kiro_stream(raw_err)
         self.assertEqual(err_text, "Model unavailable")
         self.assertEqual(err_sid, "kr-err-2")
+
+        # Even if kiro-cli exits 0 after emitting a runError with no assistant output, treat as error
+        fake_kiro_err = self.tmp / "fake_kiro_run_err.py"
+        fake_kiro_err.write_text(
+            'import json\nprint(json.dumps({"type": "runError", "data": {"sessionId": "kr-e0", "message": "Quota blocked"}}))\n',
+            encoding="utf-8",
+        )
+        with mock.patch.dict(os.environ, {"KIRO_EXE": str(fake_kiro_err)}):
+            res = kiro_mcp.handle_tool_call("ask_kiro", {"prompt": "hi", "cd": str(self.tmp)})
+        self.assertTrue(res["isError"])
+        self.assertIn("Quota blocked", res["content"][0]["text"])
+        self.assertIn("session_id: kr-e0", res["content"][0]["text"])
 
 
 if __name__ == "__main__":

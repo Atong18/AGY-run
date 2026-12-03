@@ -107,10 +107,14 @@ def _extract_text_from_event(obj: Any) -> list[str]:
     if not isinstance(obj, dict):
         return chunks
 
+    data = obj.get("data")
+    role = str(obj.get("role") or (data.get("role") if isinstance(data, dict) else "") or "").lower()
+    if role == "user":
+        return chunks
+
     ev_type = str(obj.get("type") or obj.get("event") or obj.get("method") or "").lower()
     if any(k in ev_type for k in ("chunk", "delta", "message", "assistant", "result", "complete", "output")):
         chunks.extend(_extract_text_fields(obj))
-        data = obj.get("data")
         if isinstance(data, dict):
             chunks.extend(_extract_text_fields(data))
 
@@ -160,8 +164,11 @@ def _extract_session_id(obj: Any) -> str | None:
     return None
 
 
-def parse_kiro_stream(raw_stdout: str) -> tuple[str, str | None]:
-    """Parse ``kiro-cli --output-format stream-json`` output with plain-text fallback."""
+def _parse_kiro_stream_detailed(raw_stdout: str) -> tuple[str, str | None, bool]:
+    """Parse ``kiro-cli --output-format stream-json`` output.
+
+    Returns ``(text, session_id, has_stream_error)``.
+    """
     lines = (raw_stdout or "").splitlines()
     sid: str | None = None
     json_chunks: list[str] = []
@@ -182,7 +189,17 @@ def parse_kiro_stream(raw_stdout: str) -> tuple[str, str | None]:
             parsed_any_json = True
             if not sid:
                 sid = _extract_session_id(obj)
-            json_chunks.extend(_extract_text_from_event(obj))
+            ev_type = str(obj.get("type") or obj.get("event") or obj.get("method") or "").lower()
+            extracted = _extract_text_from_event(obj)
+            if extracted:
+                if (
+                    json_chunks
+                    and any(k in ev_type for k in ("result", "complete"))
+                    and "".join(extracted) == "".join(json_chunks)
+                ):
+                    pass  # Skip final summary event duplicating already-streamed deltas
+                else:
+                    json_chunks.extend(extracted)
             err_msg = _extract_error_from_event(obj)
             if err_msg:
                 error_msgs.append(err_msg)
@@ -190,12 +207,18 @@ def parse_kiro_stream(raw_stdout: str) -> tuple[str, str | None]:
             plain_lines.append(raw)
 
     if parsed_any_json and json_chunks:
-        return "".join(json_chunks).strip(), sid
+        return "".join(json_chunks).strip(), sid, False
     if plain_lines:
-        return "\n".join(plain_lines).strip(), sid
+        return "\n".join(plain_lines).strip(), sid, bool(error_msgs)
     if error_msgs:
-        return "\n".join(error_msgs).strip(), sid
-    return (raw_stdout or "").strip(), sid
+        return "\n".join(error_msgs).strip(), sid, True
+    return (raw_stdout or "").strip(), sid, False
+
+
+def parse_kiro_stream(raw_stdout: str) -> tuple[str, str | None]:
+    """Parse ``kiro-cli --output-format stream-json`` output with plain-text fallback."""
+    text, sid, _ = _parse_kiro_stream_detailed(raw_stdout)
+    return text, sid
 
 
 def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -245,23 +268,10 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
     if effort:
         cmd.extend(["--effort", effort])
     if mode:
-        cmd.extend(["--mode", mode])
+        # `--mode` is V3-only; without `--v3`, `--no-interactive` + `--trust-tools` selects V2 and exits 4.
+        cmd.extend(["--v3", "--mode", mode])
 
     res = run_cli_process(cmd, cwd=work_dir, stdin_text=prompt, timeout_s=timeout_s)
-    combined_low = (res["stdout"] + "\n" + res["stderr"]).lower()
-
-    if (
-        "not logged in" in combined_low
-        or "kiro-cli login" in combined_low
-        or ("authenticate" in combined_low and not res["ok"])
-    ):
-        return format_tool_result(
-            engine="kiro-cli",
-            ok=False,
-            content="Kiro CLI is not logged in. Run `kiro-cli login` in a terminal and retry.",
-            read_only=read_only,
-            duration_s=res["duration_s"],
-        )
 
     if res["timed_out"]:
         return format_tool_result(
@@ -273,7 +283,7 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
             duration_s=res["duration_s"],
         )
 
-    text, parsed_sid = parse_kiro_stream(res["stdout"])
+    text, parsed_sid, stream_err = _parse_kiro_stream_detailed(res["stdout"])
     note_parts: list[str] = []
     if model:
         note_parts.append(f"model: {model}")
@@ -283,7 +293,23 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         note_parts.append(f"mode: {mode}")
     meta_note = " | ".join(note_parts) or None
 
-    if not res["ok"]:
+    failed = (not res["ok"]) or stream_err
+    if failed:
+        combined_low = (res["stdout"] + "\n" + res["stderr"]).lower()
+        if (
+            "not logged in" in combined_low
+            or "kiro-cli login" in combined_low
+            or "authenticate" in combined_low
+        ):
+            return format_tool_result(
+                engine="kiro-cli",
+                ok=False,
+                content="Kiro CLI is not logged in. Run `kiro-cli login` in a terminal and retry.",
+                session_id=parsed_sid or session_id or None,
+                read_only=read_only,
+                duration_s=res["duration_s"],
+                meta_note=meta_note,
+            )
         err_body = text or res["stderr"].strip() or f"exit code: {res['returncode']}"
         return format_tool_result(
             engine="kiro-cli",

@@ -61,6 +61,7 @@ from agy_run.swap_guard import (
     guard_dir,
     infer_swap_family,
     is_quota_error,
+    is_resume_rejection_error,
     parse_agy_json,
 )
 
@@ -88,6 +89,9 @@ EXIT_USAGE = 2
 EXIT_TIMEOUT = 124
 EXIT_NOT_FOUND = 127
 EXIT_INTERRUPTED = 130
+
+# Safe single-argument length ceiling well below Windows CreateProcess (32,767) and Linux MAX_ARG_STRLEN (128 KiB).
+_MAX_ARGV_PROMPT_CHARS = 16_000
 
 
 def _extract_flag_value(args: list[str], flag_names: tuple[str, ...]) -> str:
@@ -124,6 +128,23 @@ def _set_flag_value(args: list[str], flag_names: tuple[str, ...], value: str, de
         out[idx + 1] = value
     else:
         out.append(value)
+    return out
+
+
+def _strip_value_flags(args: list[str], flag_names: tuple[str, ...]) -> list[str]:
+    """Remove all occurrences of ``--flag value`` and ``--flag=value``."""
+    out: list[str] = []
+    i, n = 0, len(args)
+    while i < n:
+        tok = args[i]
+        if tok in flag_names:
+            i += 2 if i + 1 < n else 1
+            continue
+        if any(tok.startswith(f"{fn}=") for fn in flag_names):
+            i += 1
+            continue
+        out.append(tok)
+        i += 1
     return out
 
 
@@ -234,17 +255,24 @@ def _append_log(path: str | None, text: str) -> None:
 
 def _run_agy_once(cmd: list[str], *, stdin_payload: str | None, timeout_s: float) -> tuple[int, str, str, bool]:
     """Run agy once; kill the whole child tree on timeout or Ctrl+C."""
-    proc = subprocess.Popen(
-        cmd,
-        env=child_env(),
-        stdin=subprocess.PIPE if stdin_payload is not None else subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        **popen_kwargs(),
-    )
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            env=child_env(),
+            stdin=subprocess.PIPE if stdin_payload is not None else subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            **popen_kwargs(),
+        )
+    except FileNotFoundError as exc:
+        if getattr(exc, "winerror", None) == 206:
+            return 1, "", f"[agy-run] command line too long to launch agy: {exc}\n", False
+        return EXIT_NOT_FOUND, "", f"[agy-run] executable not found: {cmd[0] if cmd else '?'} ({exc})\n", False
+    except OSError as exc:
+        return 1, "", f"[agy-run] failed to launch agy: {exc}\n", False
     timed_out = False
     try:
         stdout_text, stderr_text = proc.communicate(input=stdin_payload, timeout=timeout_s if timeout_s > 0 else None)
@@ -386,12 +414,26 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"[agy-run] usage error: {exc}\n")
         return EXIT_USAGE
 
+    prompt_file_stdin: str | None = None
+    is_json_mode = _extract_flag_value(agy_args, ("--output-format",)).strip().lower() in ("json", "stream-json")
+
     if opts["prompt_file"]:
         pf = Path(str(opts["prompt_file"])).expanduser()
         if not pf.is_file():
             sys.stderr.write(f"[agy-run] --prompt-file not found: {pf}\n")
             return EXIT_USAGE
-        agy_args = _inject_prompt_from_file(agy_args, pf.read_text(encoding="utf-8"))
+        prompt_text = pf.read_text(encoding="utf-8")
+        if len(prompt_text) > _MAX_ARGV_PROMPT_CHARS:
+            if not is_json_mode:
+                sys.stderr.write(
+                    f"[agy-run] --prompt-file ({len(prompt_text)} chars) exceeds safe command-line length; "
+                    "pass --output-format json or --output-format stream-json so agy can read it from stdin.\n"
+                )
+                return EXIT_USAGE
+            agy_args = _strip_value_flags(agy_args, PROMPT_FLAGS)
+            prompt_file_stdin = prompt_text
+        else:
+            agy_args = _inject_prompt_from_file(agy_args, prompt_text)
 
     if not agy_args:
         sys.stderr.write("[agy-run] no arguments to pass through to agy.\n")
@@ -402,8 +444,12 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write("[agy-run] agy executable not found (install the Antigravity CLI or set AGY_EXE).\n")
         return EXIT_NOT_FOUND
 
-    has_explicit_prompt = _find_flag_index(agy_args, PROMPT_FLAGS)[0] != -1
-    stdin_payload = _read_piped_stdin(has_explicit_prompt=has_explicit_prompt)
+    if prompt_file_stdin is not None:
+        stdin_payload: str | None = prompt_file_stdin
+    else:
+        has_explicit_prompt = _find_flag_index(agy_args, PROMPT_FLAGS)[0] != -1
+        stdin_payload = _read_piped_stdin(has_explicit_prompt=has_explicit_prompt)
+    orig_stdin_payload = stdin_payload
 
     out_path = str(opts["out"]) if opts["out"] else None
     err_path = str(opts["err"]) if opts["err"] else None
@@ -418,10 +464,11 @@ def main(argv: list[str] | None = None) -> int:
         Path(err_path).parent.mkdir(parents=True, exist_ok=True)
         Path(err_path).write_text("", encoding="utf-8")
 
-    is_json_mode = _extract_flag_value(agy_args, ("--output-format",)).strip().lower() in ("json", "stream-json")
     family = str(opts["family"]) or infer_swap_family(_extract_flag_value(agy_args, ("--model",)))
     active_conv_id = _extract_flag_value(agy_args, CONV_FLAGS) or None
     ever_had_progress = False
+    resumed_after_swap = False
+    fresh_fallback_used = False
     cur_args = list(agy_args)
     swaps = 0
     attempt = 0
@@ -468,7 +515,31 @@ def main(argv: list[str] | None = None) -> int:
                 active_conv_id = parsed_cid
 
             failed = rc != 0 or json_err
-            quota_hit = failed and is_quota_error(extract_error_surface(stderr_text, parsed, resp_text, failed))
+            err_surface = extract_error_surface(stderr_text, parsed, resp_text, failed)
+
+            if (
+                failed
+                and resumed_after_swap
+                and not fresh_fallback_used
+                and is_resume_rejection_error(err_surface)
+            ):
+                _append_log(
+                    err_path,
+                    f"[agy-run] attempt {attempt} conversation {active_conv_id} rejected after swap; "
+                    "retrying fresh session with original prompt.\n",
+                )
+                fresh_fallback_used = True
+                resumed_after_swap = False
+                active_conv_id = None
+                ever_had_progress = False
+                cur_args = _strip_value_flags(
+                    [tok for tok in agy_args if tok not in CONTINUE_FLAGS],
+                    CONV_FLAGS,
+                )
+                stdin_payload = orig_stdin_payload
+                continue
+
+            quota_hit = failed and is_quota_error(err_surface)
             if not (quota_hit and swaps < max_swaps):
                 if quota_hit:
                     _append_log(err_path, f"[agy-run] quota limit hit but max swaps ({max_swaps}) reached.\n")
@@ -492,6 +563,7 @@ def main(argv: list[str] | None = None) -> int:
                 break
 
             swaps += 1
+            fresh_fallback_used = False
             # Latch progress across retries: once any turn has made progress, keep using
             # the continue prompt even if a subsequent attempt hits an instant 429 on an empty account.
             turn_had_progress = bool(parsed_cid) and int(parsed.get("num_turns") or 0) > 0
@@ -519,10 +591,12 @@ def main(argv: list[str] | None = None) -> int:
                 cur_args = _build_resume_args(
                     agy_args, active_conv_id, continue_prompt, replace_prompt=ever_had_progress
                 )
+                resumed_after_swap = True
                 if ever_had_progress:
                     stdin_payload = None
             else:
                 cur_args = list(agy_args)
+                resumed_after_swap = False
     except KeyboardInterrupt:
         _append_log(err_path, "[agy-run] interrupted (Ctrl+C); child process tree cleaned up.\n")
         return EXIT_INTERRUPTED

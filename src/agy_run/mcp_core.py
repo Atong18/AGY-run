@@ -131,6 +131,8 @@ def run_cli_process(
             **popen_kwargs(),
         )
     except FileNotFoundError as exc:
+        if getattr(exc, "winerror", None) == 206:
+            return _fail(f"Command line too long to execute {cmd[0] if cmd else '?'}: {exc}")
         return _fail(f"Executable not found: {cmd[0] if cmd else '?'} ({exc})")
     except Exception as exc:  # noqa: BLE001
         return _fail(f"Failed to start subprocess: {exc}")

@@ -31,7 +31,7 @@
 ## 核心功能
 
 * **无反代多 CLI 互调**：把本机已登录的 `agy`（Gemini）、`claude`、`kiro-cli` 暴露为标准 MCP 工具（`ask_agy` / `ask_claude` / `ask_kiro`），**不抓 Token、不走 API 反代**。
-* **遇 429 自动切号续跑**：配合 [`agy-swap`](https://github.com/aklkbqx/agy-swap)，触发真实限流或额度耗尽时自动切到同模型族下一个可用账号，并用 `--conversation` 续跑。
+* **遇 429 自动切号续跑**：配合 [`agy-swap`](https://github.com/aklkbqx/agy-swap)，触发真实限流或额度耗尽时自动切到同模型族下一个可用账号，优先用 `--conversation` 续跑；若新号拒绝跨号会话则自动回退到新会话重跑一次。
 * **多并发只切 1 次号**：`agy-mcp` 与任意数量的后台 `agy-run` 共用同一把跨进程文件锁和单调序号，并发撞 429 自动合并切号、连续空号也不卡死。
 * **默认只读防套娃、零依赖**：纯 Python ≥ 3.10 标准库，Windows 自动生成原生 `.exe`；子模型默认只读（由主控统一落盘改代码），子 `claude` 默认关闭嵌套 MCP。
 
@@ -213,7 +213,7 @@ agy-run --out runs/task1.json --err runs/task1.err \
 | `--max-swaps <n>` | `3` | 单次运行最多自动切号次数（`0` 表示禁用切号） |
 | `--retry-delay <s>` | `5` | 切号成功后重试前等待秒数 |
 | `--timeout <s>` | `0`（不限） | 覆盖所有尝试与切号的总超时预算（秒） |
-| `--prompt-file <file>` | – | 从 UTF-8 文件读取提示词注入 `-p`，突破命令行长度限制 |
+| `--prompt-file <file>` | – | 从 UTF-8 文件读取提示词（超长时配合 `--output-format json/stream-json` 自动走 stdin，突破系统命令行长度上限） |
 | `--family <name>` | 自动推断 | 强制指定模型族：`claude` / `gemini` / `gpt` / `argon` |
 | `--continue-prompt <text>` | 内置 | 已有进展会话续跑时的自定义提示词 |
 | `--doctor` / `--version` / `--help` | – | 环境自检 / 版本号 / 帮助 |
@@ -265,7 +265,7 @@ pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-全部 38 项单元测试完全离线运行（无需真实账号与外网），GitHub Actions 在 Ubuntu / Windows / macOS × Python 3.10 & 3.12 持续验证。贡献与安全报告请见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。
+全部 44 项单元测试完全离线运行（无需真实账号与外网），GitHub Actions 在 Ubuntu / Windows / macOS × Python 3.10 & 3.12 持续验证。贡献与安全报告请见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。
 
 </details>
 

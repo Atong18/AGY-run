@@ -29,4 +29,4 @@
 - [ ] Safe across **Windows, macOS, and Linux** (no hardcoded local paths; safe atomic writes and process-tree cleanup)
 - [ ] Preserves **read-only / single-writer** and **anti-recursion** MCP defaults
 - [ ] Contains **no secrets, tokens, personal paths, or private identifiers**
-- [ ] Updated `README.md` / `README.zh-CN.md` / `examples/` if CLI flags, MCP tools, or environment variables changed
+- [ ] Updated `README.md` / `README.en.md` / `examples/` if CLI flags, MCP tools, or environment variables changed

@@ -109,6 +109,71 @@ class TestQuotaAndParsing(unittest.TestCase):
         self.assertFalse(is_err)
         self.assertEqual(data, {})
 
+    def test_parse_agy_stream_json_envelope_and_partial_stream(self) -> None:
+        # 1. Successful stream-json result envelope
+        stream_ok = "\n".join(
+            [
+                json.dumps({"event": "init", "conversation_id": "c-stream-ok", "init": {}}),
+                json.dumps({"event": "step_update", "step_update": {"conversation_id": "c-stream-ok", "text_delta": "OK"}}),
+                json.dumps(
+                    {
+                        "event": "result",
+                        "result": {
+                            "conversation_id": "c-stream-ok",
+                            "status": "SUCCESS",
+                            "response": "OK\n",
+                            "num_turns": 1,
+                        },
+                    }
+                ),
+            ]
+        )
+        resp, sid, is_err, note, data = swap_guard.parse_agy_json(stream_ok)
+        self.assertEqual(resp, "OK\n")
+        self.assertEqual(sid, "c-stream-ok")
+        self.assertFalse(is_err)
+        self.assertEqual(note, "turns: 1")
+        self.assertEqual(data["status"], "SUCCESS")
+
+        # 2. Error stream-json result envelope (e.g. 429 quota)
+        stream_err = json.dumps(
+            {
+                "event": "result",
+                "result": {
+                    "conversation_id": "c-stream-err",
+                    "status": "ERROR",
+                    "response": "",
+                    "error": "HTTP/2 429 RESOURCE_EXHAUSTED",
+                    "num_turns": 2,
+                },
+            }
+        )
+        resp, sid, is_err, note, data = swap_guard.parse_agy_json(stream_err)
+        self.assertEqual(resp, "HTTP/2 429 RESOURCE_EXHAUSTED")
+        self.assertEqual(sid, "c-stream-err")
+        self.assertTrue(is_err)
+        self.assertEqual(note, "turns: 2")
+        self.assertEqual(data["error"], "HTTP/2 429 RESOURCE_EXHAUSTED")
+        self.assertTrue(swap_guard.is_quota_error(swap_guard.extract_error_surface("", data, resp, True)))
+
+        # 3. Partial stream aborted after init/step_update still preserves conversation_id
+        partial = "\n".join(
+            [
+                json.dumps({"event": "init", "conversation_id": "c-partial", "init": {}}),
+                json.dumps({"event": "step_update", "step_update": {"conversation_id": "c-partial", "step_index": 0}}),
+            ]
+        )
+        _, sid, is_err, _, _ = swap_guard.parse_agy_json(partial)
+        self.assertEqual(sid, "c-partial")
+        self.assertFalse(is_err)
+
+    def test_is_resume_rejection_error(self) -> None:
+        self.assertTrue(swap_guard.is_resume_rejection_error('conversation "abc-123" not found'))
+        self.assertTrue(swap_guard.is_resume_rejection_error("session xyz permission denied"))
+        self.assertTrue(swap_guard.is_resume_rejection_error("failed to resume conversation"))
+        self.assertFalse(swap_guard.is_resume_rejection_error("file foo.py not found"))
+        self.assertFalse(swap_guard.is_resume_rejection_error("HTTP/2 429 RESOURCE_EXHAUSTED"))
+
     def test_infer_swap_family(self) -> None:
         self.assertEqual(swap_guard.infer_swap_family("claude-opus-5-5-high"), "claude")
         self.assertEqual(swap_guard.infer_swap_family("orchestrator-argon"), "argon")

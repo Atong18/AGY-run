@@ -31,7 +31,7 @@
 ## What It Does
 
 * **Proxy-free multi-CLI MCP bridge**: Exposes locally signed-in `agy`, `claude`, and `kiro-cli` as minimal stdio MCP tools (`ask_agy`, `ask_claude`, `ask_kiro`) — **no token scraping, no API proxy**.
-* **Automatic 429 swap & resume**: Pairs with [`agy-swap`](https://github.com/aklkbqx/agy-swap) to switch to the next healthy account in the same model family on genuine quota errors, then resumes with `--conversation`.
+* **Automatic 429 swap & resume**: Pairs with [`agy-swap`](https://github.com/aklkbqx/agy-swap) to switch to the next healthy account in the same model family on genuine quota errors, resuming with `--conversation` (with one-shot fresh-session fallback if the new account rejects a cross-account conversation ID).
 * **One swap across concurrent workers**: `agy-mcp` and parallel `agy-run` workers share one cross-process file lock and monotonic per-family counters, collapsing concurrent 429 bursts into a single swap.
 * **Read-only, loop-free & zero dependencies**: Pure Python ≥ 3.10 stdlib with native `.exe` shims on Windows; delegated calls run read-only by default and child `claude` disables nested MCP servers.
 
@@ -213,7 +213,7 @@ Wrapper flags are parsed only at the start of `argv`; everything after `--` or t
 | `--max-swaps <n>` | `3` | Max auto-swaps per run (`0` disables rotation) |
 | `--retry-delay <s>` | `5` | Seconds to pause after swap before retrying |
 | `--timeout <s>` | `0` (unlimited) | Overall timeout budget across all attempts and swaps |
-| `--prompt-file <file>` | – | Read UTF-8 prompt from file into `-p` (avoids command-line limits) |
+| `--prompt-file <file>` | – | Read UTF-8 prompt from file (auto-streams via stdin when large under `--output-format json`/`stream-json` to avoid OS argv limits) |
 | `--family <name>` | inferred | Force swap family: `claude` / `gemini` / `gpt` / `argon` |
 | `--continue-prompt <text>` | built-in | Custom prompt used when resuming a session with progress |
 | `--doctor` / `--version` / `--help` | – | Environment check / version / usage |
@@ -265,7 +265,7 @@ pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-All 38 unit tests run offline without accounts or network access, verified on Ubuntu, Windows, and macOS (Python 3.10 & 3.12) in GitHub Actions. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+All 44 unit tests run offline without accounts or network access, verified on Ubuntu, Windows, and macOS (Python 3.10 & 3.12) in GitHub Actions. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 </details>
 

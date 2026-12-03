@@ -148,16 +148,17 @@ Bare numbers such as `port 4290` or `line 429` never match.
 
 ## Conversation resume rules
 
-Both `agy-run` and `agy-mcp` retain the latest `conversation_id` parsed from `agy --output-format json`:
+Both `agy-run` and `agy-mcp` retain the latest `conversation_id` parsed from `agy --output-format json` or `stream-json` (automatically unwrapping `{"event": "result", "result": {...}}` envelopes and preserving `conversation_id` from partial streams):
 
 | Condition after quota failure | Next attempt |
 | --- | --- |
 | `conversation_id` present **and** `num_turns > 0` | Pass `--conversation <id>` (or `--resume <id>` in `agy-mcp`), replace prompt with the continue prompt, drop piped stdin |
 | `conversation_id` present, `num_turns == 0` | Pass `--conversation <id>`, preserve the **original** prompt so turn-0 work is not lost |
 | No `conversation_id` | Replay original arguments and buffered piped stdin unchanged |
+| Post-swap `--conversation` rejected by new account (`not found` / `permission denied`) | Automatic **one-shot fallback** per swap: drop `--conversation`, restore the original prompt and stdin, and retry in a fresh session on the new account (never drops a caller-supplied `session_id` if no swap occurred) |
 
 Conflicting `-c` / `--continue` flags are stripped before adding `--conversation`, and both `--flag val` and
-`--flag=val` forms are handled cleanly.
+`--flag=val` forms are handled cleanly. Oversized prompts (`ask_agy` always; `agy-run --prompt-file` above 16,000 chars with `--output-format json`/`stream-json`) are delivered via `stdin` to avoid Windows 32 KB `CreateProcess` and Linux 128 KiB `MAX_ARG_STRLEN` command-line limits.
 
 ## Anti-recursion & security boundaries
 
