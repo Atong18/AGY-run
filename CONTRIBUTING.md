@@ -80,7 +80,7 @@ python -c "import json, pathlib; [json.loads(p.read_text(encoding='utf-8')) for 
 1. Fork the repository and create a descriptive branch from `main` (e.g., `fix/swap-guard-retry`, `feat/kiro-spec-options`).
 2. Keep commits focused and follow [Conventional Commits](https://www.conventionalcommits.org/) style (`feat:`, `fix:`, `docs:`, `test:`, `ci:`, `refactor:`).
 3. Ensure `python -m unittest discover -s tests -v` passes with zero failures.
-4. Update `README.md`, `README.zh-CN.md`, and `examples/` whenever you add or change CLI flags, MCP tools, or environment variables.
+4. Update `README.md`, `README.en.md`, and `examples/` whenever you add or change CLI flags, MCP tools, or environment variables.
 5. Open a pull request against `main` using the PR template and link any related issue.
 
 ## Issues & Questions

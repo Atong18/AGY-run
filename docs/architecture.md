@@ -6,7 +6,7 @@
 
 This document details how AGY-run coordinates cross-process account swaps, detects genuine quota errors,
 resumes interrupted conversations, and prevents multi-agent MCP recursion. For installation and usage, see
-the [README](../README.md) ([简体中文](../README.zh-CN.md)).
+the [README](../README.md) ([English](../README.en.md)).
 
 <p align="center">
   <img src="../assets/architecture.svg" alt="AGY-run architecture overview" width="94%">
