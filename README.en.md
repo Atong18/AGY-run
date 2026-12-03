@@ -130,12 +130,12 @@ command = "claude-cli-mcp"
 
 ## Configure agy-swap Auto-Rotation
 
-**Zero config inside AGY-run and no background daemon required.** Just install [`aklkbqx/agy-swap`](https://github.com/aklkbqx/agy-swap) and sign in to your accounts — AGY-run discovers it automatically:
+**Zero config inside AGY-run and no background daemon required.** Install [`aklkbqx/agy-swap`](https://github.com/aklkbqx/agy-swap) and sign in to your Google accounts — AGY-run discovers it automatically.
 
-**1. Install `agy-swap` in one command**
+### 1. Install `agy-swap` (and `agy` if not installed yet)
 
 ```powershell
-# Windows (PowerShell)
+# Windows (PowerShell, verifies SHA-256)
 irm https://agy-swap.aklkbqx.com/install.ps1 | iex
 ```
 
@@ -143,26 +143,44 @@ irm https://agy-swap.aklkbqx.com/install.ps1 | iex
 # macOS / Linux (Homebrew)
 brew install aklkbqx/agy-swap/agy-swap
 
-# Or universal shell installer
+# Or universal shell installer (verifies SHA-256, installs to ~/.local/bin)
 # curl -fsSL --proto '=https' --tlsv1.2 https://agy-swap.aklkbqx.com/install.sh | bash
 ```
 
-**2. Add your accounts & check quotas**
+> If another open terminal or IDE cannot find `agy-swap` right after install, reopen it (or add `~/.local/bin` to `PATH` if prompted by `install.sh`).
+> If you haven't installed the official Antigravity CLI (`agy`) yet, run `agy-swap install-agy` to download and verify it (running `agy-swap add` without `agy` also offers `[Y/n]` auto-install).
+
+### 2. Sign in & add accounts to `agy-swap`
+
+Run the command below for each Google account (**no password is ever entered in the terminal** — sign-in uses the official `agy` browser OAuth flow; add at least **2 accounts** for auto-rotation):
 
 ```bash
-agy-swap add       # sign in with Google in browser (repeat per account)
-agy-swap limits    # inspect live Gemini / Claude quota across accounts
+agy-swap add
 ```
 
-**3. Confirm auto-discovery**
+Follow whichever case applies:
+
+1. **Import an already signed-in account**: If you are already logged in to `agy` or the Antigravity IDE, the first `agy-swap add` detects the unsaved session (`Active session detected ... Save this account? [y/N]`) — **explicitly enter `y`** (the default is `N`) to save it immediately without re-signing in, or enter `n` / press Enter to sign in a different account.
+2. **Sign in a new account (first login, or adding your 2nd, 3rd, … account)**: Run `agy-swap add` (or press `a` inside the `agy-swap` TUI):
+   * When prompted `Press Enter when ready to start login ...`, press **Enter** (`q` or `Ctrl+C` cancels safely and restores your previous active session).
+   * `agy-swap` launches interactive `agy` login and opens your browser to Google OAuth. Follow the terminal and browser prompts to authorize (**pick "Use another account" for your 2nd+ account, otherwise it will just update the same account**).
+   * Once authorized, `agy-swap` automatically captures the credential and exits the login flow (120 s timeout). Seeing `✓ Successfully saved account` means it is stored in your local vault (`~/.gemini/agy-swap/vault.json`, DPAPI-encrypted on Windows and `0600` on macOS/Linux).
+
+> On headless/SSH machines without a browser, you can pipe an existing Antigravity OAuth JSON credential on stdin to `agy-swap add --token -`, or transfer accounts with `agy-swap backup export --include-secrets` / `backup import`.
+
+### 3. Verify your accounts, quotas & AGY-run auto-discovery
 
 ```bash
-agy-run --doctor   # look for agy-swap: [OK]
+agy-swap list              # list saved accounts, slot numbers, and active account (●)
+agy-swap limits --refresh  # refresh live 5-hour & weekly Gemini / Claude & GPT quota from Google
+agy-swap doctor            # check local vault, OAuth session, and agy CLI readiness
+agy-run --doctor           # look for agy: [OK] and agy-swap: [OK] (zero extra config needed)
 ```
 
-* On genuine 429 / quota exhaustion, `agy-run` and `ask_agy` automatically take the shared lock, run `agy-swap next --family <claude|gemini|gpt|argon>`, and resume.
-* If installed in a custom directory, set `AGY_SWAP_EXE=/path/to/agy-swap`.
-* **Optional**: without `agy-swap`, all MCP bridges, archive snapshots, `--prompt-file`, and timeouts still work standalone.
+* **`VERIFY` badge**: If Google requires verification for an account (skipped during rotation; `agy-swap add` keeps your previous healthy account active and prompts `Open it in your browser now? [Y/n]`), you can also open the verification page anytime with `agy-swap verify <email-or-slot>`, then re-check with `agy-swap limits --refresh`.
+* **Check active account / manual switching**: Run `agy-swap status` to see the active account, `agy-swap switch <slot-or-email>` (e.g. `agy-swap switch 1`) to switch manually, or `agy-swap` to open the TUI and press `Enter`.
+* **Automatic rotation**: On genuine 429 / quota exhaustion, `agy-run` and `ask_agy` automatically take the shared lock, run `agy-swap next --family <claude|gemini|gpt|argon>`, and resume.
+* **Custom path / optional**: If installed in a custom directory, set `AGY_SWAP_EXE=/path/to/agy-swap`. Without `agy-swap`, all MCP bridges, archive snapshots, `--prompt-file`, and timeouts still work standalone.
 
 ---
 

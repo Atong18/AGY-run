@@ -383,7 +383,10 @@ def _run_doctor() -> int:
         f"  guard_dir  : {gdir}",
     ]
     if swap_cmd:
-        lines.append("  tip        : agy-swap detected (zero extra config needed). Run 'agy-swap limits' to verify accounts.")
+        lines.append(
+            "  tip        : agy-swap detected (zero extra config needed). "
+            "Run 'agy-swap add' to sign in accounts, then 'agy-swap list' / 'agy-swap limits --refresh' to verify."
+        )
     else:
         lines.append("  tip        : without agy-swap, MCP bridges and agy-run still work; 429 auto-swap is disabled.")
     sys.stdout.write("\n".join(lines) + "\n")

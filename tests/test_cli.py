@@ -126,6 +126,8 @@ print("swapped to next account")
         self.assertIn(str(fake_agy), r_doc.stdout)
         self.assertIn(str(self.fake_swap), r_doc.stdout)
         self.assertIn(str(self.guard_dir), r_doc.stdout)
+        self.assertIn("agy-swap add", r_doc.stdout)
+        self.assertIn("agy-swap limits --refresh", r_doc.stdout)
 
         r_doc_missing = _run_cli(
             ["--doctor"],
@@ -138,6 +140,7 @@ print("swapped to next account")
         self.assertEqual(r_doc_missing.returncode, 0, r_doc_missing.stderr)
         self.assertIn("[MISSING]", r_doc_missing.stdout)
         self.assertIn("[OPTIONAL]", r_doc_missing.stdout)
+        self.assertIn("429 auto-swap is disabled", r_doc_missing.stdout)
 
         r_bad = _run_cli(["--family", "bogus", "--", "-p", "hi"], env=env)
         self.assertEqual(r_bad.returncode, 2)

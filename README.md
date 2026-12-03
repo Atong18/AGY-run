@@ -130,12 +130,12 @@ command = "claude-cli-mcp"
 
 ## 配置 agy-swap 自动切号
 
-**非常方便：AGY-run 侧零配置、无需常驻后台进程。** 你只需要装好 [`aklkbqx/agy-swap`](https://github.com/aklkbqx/agy-swap) 并登录账号池，AGY-run 会自动探测并联动：
+**非常方便：AGY-run 侧零配置、无需常驻后台进程。** 只需装好 [`aklkbqx/agy-swap`](https://github.com/aklkbqx/agy-swap) 并把你的 Google 账号录入本地账号池，AGY-run 会自动探测并联动。
 
-**第 1 步：一行安装 `agy-swap`**
+### 第 1 步：安装 `agy-swap`（如未装 `agy` 也可一并安装）
 
 ```powershell
-# Windows (PowerShell)
+# Windows (PowerShell，自动校验 SHA-256)
 irm https://agy-swap.aklkbqx.com/install.ps1 | iex
 ```
 
@@ -143,26 +143,44 @@ irm https://agy-swap.aklkbqx.com/install.ps1 | iex
 # macOS / Linux (Homebrew)
 brew install aklkbqx/agy-swap/agy-swap
 
-# 或通用 Shell 脚本
+# 或通用 Shell 脚本（自动校验 SHA-256，安装到 ~/.local/bin）
 # curl -fsSL --proto '=https' --tlsv1.2 https://agy-swap.aklkbqx.com/install.sh | bash
 ```
 
-**第 2 步：录入账号并核查额度**
+> 安装完成后若其他已打开的终端/IDE 提示找不到 `agy-swap`，重开终端或按安装脚本提示将 `~/.local/bin` 加入 `PATH` 即可。
+> 若本机尚未安装官方 Antigravity CLI（`agy`），直接运行 `agy-swap install-agy` 一键下载并校验安装（后续运行 `agy-swap add` 检测到缺少 `agy` 时也会提示 `[Y/n]` 自动安装）。
+
+### 第 2 步：登录并添加账号到 `agy-swap`
+
+运行以下命令添加账号（**终端不需要输入密码**，全程走官方 `agy` 浏览器 OAuth 登录；有几个账号就重复执行几次，**至少添加 2 个账号**才能自动轮换）：
 
 ```bash
-agy-swap add       # 打开浏览器登录 Google 账号（有几个账号执行几次）
-agy-swap limits    # 查看各账号 Gemini / Claude 剩余额度
+agy-swap add
 ```
 
-**第 3 步：确认联动就绪**
+按以下两种情况操作即可：
+
+1. **已有登录态直接导入**：如果你之前已经登录过 `agy` 或 Antigravity IDE，首次运行 `agy-swap add` 会提示 `Active session detected ... Save this account? [y/N]`——**显式输入 `y` 并回车**（默认是 `N`）即可直接保存当前账号，无需重新走浏览器登录；想改登其他账号则输入 `n` 或直接回车。
+2. **登录新账号（首次未登录，或继续添加第 2、3… 个账号）**：运行 `agy-swap add`（或在 `agy-swap` 终端界面按 `a`）：
+   * 看到 `Press Enter when ready to start login ...` 时按 **Enter** 确认（按 `q` 或随时 `Ctrl+C` 取消会自动恢复原活跃会话）。
+   * `agy-swap` 会拉起交互式 `agy` 登录并打开默认浏览器进入 Google 授权页；按终端和浏览器提示完成授权（**添加第 2 个及以上账号时点「使用其他账号」，否则会覆盖更新同一账号**）。
+   * 授权完成后 `agy-swap` 会自动捕获凭证并结束登录（限时 120 秒），看到 `✓ Successfully saved account` 即保存成功（凭证存在本机 `~/.gemini/agy-swap/vault.json`，Windows 使用 DPAPI 加密，macOS/Linux 为 `0600` 权限）。
+
+> 无浏览器环境（如 SSH 服务器）也可将已有的 Antigravity OAuth JSON 凭证通过标准输入传给 `agy-swap add --token -`，或使用 `agy-swap backup export --include-secrets` / `backup import` 从其他机器迁移。
+
+### 第 3 步：核查账号池、配额与联动状态
 
 ```bash
-agy-run --doctor   # 看到 agy-swap: [OK] 即表示已就绪，无需额外配置
+agy-swap list              # 查看已保存的所有账号、序号与当前活跃账号 (●)
+agy-swap limits --refresh  # 向 Google 刷新并查看各账号 Gemini / Claude & GPT 实时额度
+agy-swap doctor            # 自检本地保险库、OAuth 登录态与 agy 路径
+agy-run --doctor           # 看到 agy: [OK] 与 agy-swap: [OK] 即已就绪，无需额外配置
 ```
 
-* 遇到真实 429 / 配额耗尽时，`agy-run` 与 `ask_agy` 会自动加全局互斥锁执行 `agy-swap next --family <claude|gemini|gpt|argon>` 并续跑。
-* 若 `agy-swap` 安装在非默认目录，只需设置环境变量 `AGY_SWAP_EXE=/你的路径/agy-swap`。
-* **可选组件**：不装 `agy-swap` 时，全部 MCP 桥接、归档日志、`--prompt-file` 与总超时控制仍可独立正常使用。
+* **遇到 `VERIFY` 状态**：添加或刷新时若某账号提示需 Google 验证（轮换时会自动跳过，且添加时默认保留原健康会话并询问 `Open it in your browser now? [Y/n]`），随时可运行 `agy-swap verify <邮箱或序号>` 打开验证页，完成后运行 `agy-swap limits --refresh` 复核。
+* **查看当前号 / 手动切号**：运行 `agy-swap status` 查看当前活跃账号，`agy-swap switch <序号或邮箱>`（如 `agy-swap switch 1`）手动切换，或直接运行 `agy-swap` 打开终端界面按 `Enter` 切换。
+* **自动切号机制**：遇到真实 429 / 配额耗尽时，`agy-run` 与 `ask_agy` 会自动加全局互斥锁执行 `agy-swap next --family <claude|gemini|gpt|argon>` 并续跑。
+* **自定义路径 / 可选组件**：若 `agy-swap` 安装在非默认目录，设置 `AGY_SWAP_EXE=/你的路径/agy-swap`；不装 `agy-swap` 时，全部 MCP 桥接、归档日志、`--prompt-file` 与总超时控制仍可独立正常使用。
 
 ---
 
