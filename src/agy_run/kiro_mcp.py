@@ -83,6 +83,24 @@ TOOL_DEFS: list[dict[str, Any]] = [
 ]
 
 
+def _extract_text_fields(mapping: dict[str, Any]) -> list[str]:
+    chunks: list[str] = []
+    for key in ("text", "delta", "result", "output", "response"):
+        val = mapping.get(key)
+        if isinstance(val, str) and val:
+            chunks.append(val)
+    content = mapping.get("content")
+    if isinstance(content, str) and content:
+        chunks.append(content)
+    elif isinstance(content, dict) and isinstance(content.get("text"), str):
+        chunks.append(content["text"])
+    elif isinstance(content, list):
+        for item in content:
+            if isinstance(item, dict) and isinstance(item.get("text"), str):
+                chunks.append(item["text"])
+    return chunks
+
+
 def _extract_text_from_event(obj: Any) -> list[str]:
     """Extract assistant text chunks from Kiro ``stream-json`` / ACP events."""
     chunks: list[str] = []
@@ -91,19 +109,10 @@ def _extract_text_from_event(obj: Any) -> list[str]:
 
     ev_type = str(obj.get("type") or obj.get("event") or obj.get("method") or "").lower()
     if any(k in ev_type for k in ("chunk", "delta", "message", "assistant", "result", "complete", "output")):
-        for key in ("text", "delta", "result", "output", "response"):
-            val = obj.get(key)
-            if isinstance(val, str) and val:
-                chunks.append(val)
-        content = obj.get("content")
-        if isinstance(content, str) and content:
-            chunks.append(content)
-        elif isinstance(content, dict) and isinstance(content.get("text"), str):
-            chunks.append(content["text"])
-        elif isinstance(content, list):
-            for item in content:
-                if isinstance(item, dict) and isinstance(item.get("text"), str):
-                    chunks.append(item["text"])
+        chunks.extend(_extract_text_fields(obj))
+        data = obj.get("data")
+        if isinstance(data, dict):
+            chunks.extend(_extract_text_fields(data))
 
     params = obj.get("params")
     if isinstance(params, dict):
@@ -119,6 +128,21 @@ def _extract_text_from_event(obj: Any) -> list[str]:
     return chunks
 
 
+def _extract_error_from_event(obj: Any) -> str | None:
+    """Extract human-readable error message from Kiro ``runError`` / error events."""
+    if not isinstance(obj, dict):
+        return None
+    ev_type = str(obj.get("type") or obj.get("event") or "").lower()
+    if "error" not in ev_type:
+        return None
+    for container in (obj, obj.get("data"), obj.get("error")):
+        if isinstance(container, dict):
+            msg = container.get("message") or container.get("error")
+            if isinstance(msg, str) and msg.strip():
+                return msg.strip()
+    return None
+
+
 def _extract_session_id(obj: Any) -> str | None:
     """Recursively locate ``session_id`` / ``sessionId`` / ``conversation_id``."""
     if not isinstance(obj, dict):
@@ -127,7 +151,7 @@ def _extract_session_id(obj: Any) -> str | None:
         val = obj.get(key)
         if isinstance(val, str) and val.strip():
             return val.strip()
-    for nested_key in ("params", "result", "session", "metadata"):
+    for nested_key in ("data", "params", "result", "session", "metadata"):
         nested = obj.get(nested_key)
         if isinstance(nested, dict):
             found = _extract_session_id(nested)
@@ -141,6 +165,7 @@ def parse_kiro_stream(raw_stdout: str) -> tuple[str, str | None]:
     lines = (raw_stdout or "").splitlines()
     sid: str | None = None
     json_chunks: list[str] = []
+    error_msgs: list[str] = []
     plain_lines: list[str] = []
     parsed_any_json = False
 
@@ -158,6 +183,9 @@ def parse_kiro_stream(raw_stdout: str) -> tuple[str, str | None]:
             if not sid:
                 sid = _extract_session_id(obj)
             json_chunks.extend(_extract_text_from_event(obj))
+            err_msg = _extract_error_from_event(obj)
+            if err_msg:
+                error_msgs.append(err_msg)
         else:
             plain_lines.append(raw)
 
@@ -165,6 +193,8 @@ def parse_kiro_stream(raw_stdout: str) -> tuple[str, str | None]:
         return "".join(json_chunks).strip(), sid
     if plain_lines:
         return "\n".join(plain_lines).strip(), sid
+    if error_msgs:
+        return "\n".join(error_msgs).strip(), sid
     return (raw_stdout or "").strip(), sid
 
 

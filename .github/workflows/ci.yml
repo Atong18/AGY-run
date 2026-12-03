@@ -60,6 +60,7 @@ jobs:
           for cmd in (
               ["agy-run", "--version"],
               ["agy-run", "--help"],
+              ["agy-run", "--doctor"],
               [sys.executable, "-m", "agy_run", "--help"],
           ):
               proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)

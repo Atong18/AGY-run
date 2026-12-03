@@ -69,6 +69,29 @@ class TestDiscovery(unittest.TestCase):
             self.assertEqual(swap_guard.lock_file(), custom_dir / "swap.lock")
             self.assertEqual(swap_guard.state_file(), custom_dir / "last_swap.json")
 
+    def test_resolve_agy_swap_finds_gopath_bin(self) -> None:
+        gopath = self.tmp / "gopath"
+        exe_name = "agy-swap.exe" if discovery.IS_WINDOWS else "agy-swap"
+        fake_bin = gopath / "bin" / exe_name
+        fake_bin.parent.mkdir(parents=True, exist_ok=True)
+        fake_bin.write_text("", encoding="utf-8")
+
+        fake_home = self.tmp / "empty_home"
+        fake_local = self.tmp / "empty_local"
+        env = {
+            discovery.ENV_AGY_SWAP_EXE: "",
+            "GOPATH": str(gopath),
+            "LOCALAPPDATA": str(fake_local),
+        }
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(Path, "home", return_value=fake_home),
+            mock.patch.object(discovery, "_posix_bin_dirs", return_value=[]),
+            mock.patch("shutil.which", return_value=None),
+        ):
+            cmd = discovery.resolve_agy_swap()
+        self.assertEqual(cmd, [str(fake_bin)])
+
 
 if __name__ == "__main__":
     unittest.main()

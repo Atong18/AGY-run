@@ -119,6 +119,26 @@ print("swapped to next account")
         self.assertEqual(r_ver.returncode, 0)
         self.assertIn("agy-run ", r_ver.stdout)
 
+        fake_agy = self._write_fake_agy("print('ok')\n")
+        r_doc = _run_cli(["--doctor"], env=self._base_env(fake_agy))
+        self.assertEqual(r_doc.returncode, 0, r_doc.stderr)
+        self.assertIn("[OK]", r_doc.stdout)
+        self.assertIn(str(fake_agy), r_doc.stdout)
+        self.assertIn(str(self.fake_swap), r_doc.stdout)
+        self.assertIn(str(self.guard_dir), r_doc.stdout)
+
+        r_doc_missing = _run_cli(
+            ["--doctor"],
+            env={
+                "AGY_EXE": str(self.tmp / "missing_agy.exe"),
+                "AGY_SWAP_EXE": str(self.tmp / "missing_swap.exe"),
+                "AGY_SWAP_GUARD_DIR": str(self.guard_dir),
+            },
+        )
+        self.assertEqual(r_doc_missing.returncode, 0, r_doc_missing.stderr)
+        self.assertIn("[MISSING]", r_doc_missing.stdout)
+        self.assertIn("[OPTIONAL]", r_doc_missing.stdout)
+
         r_bad = _run_cli(["--family", "bogus", "--", "-p", "hi"], env=env)
         self.assertEqual(r_bad.returncode, 2)
 

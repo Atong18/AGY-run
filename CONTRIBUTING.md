@@ -36,7 +36,7 @@ AGY-run/
 ## Local Development Setup
 
 ```bash
-git clone https://github.com/eesyfep/AGY-run.git
+git clone https://github.com/Atong18/AGY-run.git
 cd AGY-run
 
 python -m venv .venv
@@ -58,6 +58,7 @@ python -m unittest discover -s tests -v
 
 # Verify installed CLI entry points
 agy-run --version
+agy-run --doctor
 agy-run --help
 python -m agy_run --help
 ```
@@ -85,5 +86,5 @@ python -c "import json, pathlib; [json.loads(p.read_text(encoding='utf-8')) for 
 
 ## Issues & Questions
 
-- Bug reports and feature requests: [GitHub Issues](https://github.com/eesyfep/AGY-run/issues)
+- Bug reports and feature requests: [GitHub Issues](https://github.com/Atong18/AGY-run/issues)
 - Security reports: please follow [SECURITY.md](SECURITY.md) rather than opening a public issue.

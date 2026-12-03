@@ -64,6 +64,8 @@ def _posix_bin_dirs() -> list[Path]:
     ]
     if IS_MACOS:
         dirs.insert(2, Path("/opt/homebrew/bin"))
+    else:
+        dirs.insert(2, Path("/home/linuxbrew/.linuxbrew/bin"))
     return dirs
 
 
@@ -164,18 +166,34 @@ def resolve_agy() -> list[str] | None:
     return find_executable(env_var=ENV_AGY_EXE, names=["agy"], candidates=cands)
 
 
+def _go_bin_dirs() -> list[Path]:
+    dirs: list[Path] = []
+    gopath = os.environ.get("GOPATH", "").strip()
+    if gopath:
+        for entry in gopath.split(os.pathsep):
+            cleaned = entry.strip()
+            if cleaned:
+                dirs.append(Path(cleaned).expanduser() / "bin")
+    default_go_bin = Path.home() / "go" / "bin"
+    if default_go_bin not in dirs:
+        dirs.append(default_go_bin)
+    return dirs
+
+
 def resolve_agy_swap() -> list[str] | None:
     """Account switcher (``agy-swap``)."""
     home = Path.home()
+    go_bins = _go_bin_dirs()
     win = [
         _local_appdata() / "Programs" / "agy-swap" / "agy-swap.exe",
         _local_appdata() / "agy-swap" / "agy-swap.exe",
-        home / ".cargo" / "bin" / "agy-swap.exe",
         home / ".local" / "bin" / "agy-swap.exe",
+        *(d / "agy-swap.exe" for d in go_bins),
+        home / ".cargo" / "bin" / "agy-swap.exe",
     ]
     cands = _bin_candidates("agy-swap", win)
     if not IS_WINDOWS:
-        cands = cands + [home / ".cargo" / "bin" / "agy-swap"]
+        cands = cands + [d / "agy-swap" for d in go_bins] + [home / ".cargo" / "bin" / "agy-swap"]
     return find_executable(env_var=ENV_AGY_SWAP_EXE, names=["agy-swap"], candidates=cands)
 
 

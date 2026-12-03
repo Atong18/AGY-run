@@ -26,7 +26,7 @@ Key built-in hardening measures include:
 
 Instead, use GitHub's Private Vulnerability Reporting for this repository:
 
-- **Report privately**: https://github.com/eesyfep/AGY-run/security/advisories/new
+- **Report privately**: https://github.com/Atong18/AGY-run/security/advisories/new
 
 When submitting a report, please include:
 

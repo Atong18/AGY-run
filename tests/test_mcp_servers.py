@@ -233,6 +233,24 @@ print(json.dumps({{"params": {{"update": {{"sessionUpdate": "agent_message", "co
         self.assertIn("--mode", got["argv"])
         self.assertIn("spec", got["argv"])
 
+    def test_kiro_stream_parser_handles_data_envelope_and_run_error(self) -> None:
+        raw_ok = "\n".join(
+            [
+                json.dumps({"type": "assistant_delta", "data": {"sessionId": "kr-data-1", "delta": "Hello "}}),
+                json.dumps({"type": "result", "data": {"text": "Kiro"}}),
+            ]
+        )
+        text, sid = kiro_mcp.parse_kiro_stream(raw_ok)
+        self.assertEqual(text, "Hello Kiro")
+        self.assertEqual(sid, "kr-data-1")
+
+        raw_err = json.dumps(
+            {"type": "runError", "data": {"sessionId": "kr-err-2", "stage": "quota", "message": "Model unavailable"}}
+        )
+        err_text, err_sid = kiro_mcp.parse_kiro_stream(raw_err)
+        self.assertEqual(err_text, "Model unavailable")
+        self.assertEqual(err_sid, "kr-err-2")
+
 
 if __name__ == "__main__":
     unittest.main()

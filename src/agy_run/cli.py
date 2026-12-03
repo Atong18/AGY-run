@@ -19,6 +19,8 @@ Wrapper options (must come first; `--` ends them explicitly):
   --prompt-file FILE    read the prompt from a UTF-8 file (avoids command-line length limits)
   --family NAME         swap family override: claude | gemini | gpt | argon
   --continue-prompt TXT prompt sent when resuming a conversation that already made progress
+  --doctor              check discovered CLI binaries and shared swap_guard directory
+  --version             print version and exit
 
 On an HTTP 429 / quota error the wrapper takes the cross-process swap lock, runs
 `agy-swap next --family <family>` at most once per family across all concurrent
@@ -43,7 +45,12 @@ from pathlib import Path
 from typing import Any
 
 from agy_run import __version__
-from agy_run.discovery import resolve_agy
+from agy_run.discovery import (
+    resolve_agy,
+    resolve_agy_swap,
+    resolve_claude,
+    resolve_kiro,
+)
 from agy_run.mcp_core import child_env, kill_process_tree, popen_kwargs
 from agy_run.swap_guard import (
     SWAP_FAMILIES,
@@ -51,6 +58,7 @@ from agy_run.swap_guard import (
     coordinate_swap,
     extract_error_surface,
     get_swap_snapshot,
+    guard_dir,
     infer_swap_family,
     is_quota_error,
     parse_agy_json,
@@ -323,6 +331,37 @@ def _read_piped_stdin(*, has_explicit_prompt: bool) -> str | None:
         return None
 
 
+def _run_doctor() -> int:
+    """Print local CLI discovery and swap_guard configuration status."""
+    py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+    agy_cmd = resolve_agy()
+    swap_cmd = resolve_agy_swap()
+    claude_cmd = resolve_claude()
+    kiro_cmd = resolve_kiro()
+    gdir = guard_dir()
+
+    def _fmt(cmd: list[str] | None, *, required: bool, hint: str) -> str:
+        if cmd:
+            return f"[OK] {' '.join(cmd)}"
+        tag = "[MISSING]" if required else "[OPTIONAL]"
+        return f"{tag} not found ({hint})"
+
+    lines = [
+        f"AGY-run {__version__} (Python {py_ver})",
+        f"  agy        : {_fmt(agy_cmd, required=True, hint='install Antigravity CLI or set AGY_EXE')}",
+        f"  agy-swap   : {_fmt(swap_cmd, required=False, hint='optional, needed for 429 auto-swap; set AGY_SWAP_EXE')}",
+        f"  claude     : {_fmt(claude_cmd, required=False, hint='optional, needed for claude-cli-mcp; set CLAUDE_EXE')}",
+        f"  kiro-cli   : {_fmt(kiro_cmd, required=False, hint='optional, needed for kiro-cli-mcp; set KIRO_EXE')}",
+        f"  guard_dir  : {gdir}",
+    ]
+    if swap_cmd:
+        lines.append("  tip        : agy-swap detected (zero extra config needed). Run 'agy-swap limits' to verify accounts.")
+    else:
+        lines.append("  tip        : without agy-swap, MCP bridges and agy-run still work; 429 auto-swap is disabled.")
+    sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -338,6 +377,8 @@ def main(argv: list[str] | None = None) -> int:
     if raw_argv[0] == "--version":
         sys.stdout.write(f"agy-run {__version__}\n")
         return 0
+    if raw_argv[0] == "--doctor":
+        return _run_doctor()
 
     try:
         opts, agy_args = _parse_wrapper_argv(raw_argv)

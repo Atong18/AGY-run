@@ -1,6 +1,6 @@
 {
-  "repository": "eesyfep/AGY-run",
-  "url": "https://github.com/eesyfep/AGY-run",
+  "repository": "Atong18/AGY-run",
+  "url": "https://github.com/Atong18/AGY-run",
   "description": "Zero-dependency Python multi-CLI MCP bridge and cross-process 429 account-swap guard for Antigravity, Claude Code, Kiro, and Codex.",
   "topics": [
     "antigravity",
@@ -140,7 +140,7 @@
     }
   ],
   "sync_commands": {
-    "repo_metadata": "gh repo edit eesyfep/AGY-run --description \"Zero-dependency Python multi-CLI MCP bridge and cross-process 429 account-swap guard for Antigravity, Claude Code, Kiro, and Codex.\" --add-topic antigravity,agy,mcp,mcp-server,model-context-protocol,claude-code,kiro,codex,ai-agents,cli-wrapper,rate-limit,account-rotation,zero-dependencies,python",
+    "repo_metadata": "gh repo edit Atong18/AGY-run --description \"Zero-dependency Python multi-CLI MCP bridge and cross-process 429 account-swap guard for Antigravity, Claude Code, Kiro, and Codex.\" --add-topic antigravity,agy,mcp,mcp-server,model-context-protocol,claude-code,kiro,codex,ai-agents,cli-wrapper,rate-limit,account-rotation,zero-dependencies,python",
     "labels_python": "python -c \"import json, subprocess; m=json.load(open('docs/github-metadata.json', encoding='utf-8')); [subprocess.run(['gh','label','create',l['name'],'--repo',m['repository'],'--color',l['color'],'--description',l['description'],'--force'], check=True) for l in m['labels']]\""
   }
 }
