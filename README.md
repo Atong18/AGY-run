@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT 许可证"></a>
 </p>
 
-<p><b>不走反代、零第三方依赖：让 Claude Code / Antigravity / Codex 互相调用本机官方 CLI，遇 429 自动切号续跑。</b></p>
+<p><b>0反代、0第三方依赖：让 Claude Code / Antigravity / Codex 互相调用本机官方 CLI，遇 429 自动切号续跑。</b></p>
 
 <p>
   <a href="#安装与自检">安装</a> ·
