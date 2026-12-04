@@ -8,10 +8,10 @@ Every contribution to AGY-run should preserve four invariants:
 
 1. **Zero third-party runtime dependencies** — All runtime code under `src/agy_run/` must rely solely on the **Python >= 3.10 standard library**.
 2. **Cross-platform reliability** — Changes must work cleanly on **Windows, macOS, and Linux**:
-   - Never hardcode user directories or tool install paths; resolve executables via `Path.home()`, `shutil.which()`, and environment variable overrides (`AGY_EXE`, `AGY_SWAP_EXE`, `CLAUDE_EXE`, `KIRO_EXE`, `NODE_EXE`, `AGY_SWAP_GUARD_DIR`, `AGY_DEFAULT_SWAP_FAMILY`).
+   - Never hardcode user directories or tool install paths; resolve executables via `Path.home()`, `shutil.which()`, and environment variable overrides (`AGY_EXE`, `AGY_SWAP_EXE`, `CLAUDE_EXE`, `KIRO_EXE`, `CODEX_EXE`, `NODE_EXE`, `AGY_SWAP_GUARD_DIR`, `AGY_DEFAULT_SWAP_FAMILY`).
    - Use OS-native file locking (`msvcrt.LK_NBLCK` on Windows, `fcntl.flock` on POSIX) and retry-backed atomic file replacement (`os.replace`) for shared lock state.
    - Clean up the entire child process tree on timeouts or `Ctrl+C` (`taskkill /T /F` on Windows, `os.killpg` on POSIX).
-3. **Single-writer & anti-recursion safety** — MCP bridges must remain **read-only by default**, validate tool arguments against CLI option injection, and prevent recursive MCP calls (e.g., `disable_mcp=true` by default on `claude-cli-mcp`, read-only tool allowlists on `kiro-cli-mcp`).
+3. **Single-writer & anti-recursion safety** — MCP bridges must remain **read-only by default**, validate tool arguments against CLI option injection, and prevent recursive MCP calls (e.g., `disable_mcp=true` by default on `claude-cli-mcp`, read-only tool allowlists on `kiro-cli-mcp`, `--sandbox read-only` on `codex-cli-mcp`).
 4. **Privacy & zero secret leakage** — Never commit real tokens, API keys, personal emails, local user paths, or private project names in code, tests, examples, or documentation.
 
 ## Repository Layout
@@ -25,7 +25,8 @@ AGY-run/
 │   ├── discovery.py          # Cross-platform binary & environment discovery
 │   ├── agy_mcp.py            # agy-mcp stdio server (ask_agy)
 │   ├── claude_mcp.py         # claude-cli-mcp stdio server (ask_claude)
-│   └── kiro_mcp.py           # kiro-cli-mcp stdio server (ask_kiro)
+│   ├── kiro_mcp.py           # kiro-cli-mcp stdio server (ask_kiro)
+│   └── codex_mcp.py          # codex-cli-mcp stdio server (ask_codex)
 ├── tests/                    # Offline unittest suite (no network or live accounts required)
 ├── examples/                 # Sanitized MCP configs, slash commands, skills & routing rules
 ├── assets/                   # Pure-SVG brand & architecture visuals (zero external fonts)

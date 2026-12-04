@@ -163,15 +163,15 @@ Conflicting `-c` / `--continue` flags are stripped before adding `--conversation
 
 ## Anti-recursion & security boundaries
 
-1. **Non-cyclic host graph:** Antigravity never mounts `agy-mcp`; Claude Code never mounts `claude-cli-mcp`.
+1. **Non-cyclic host graph:** Antigravity never mounts `agy-mcp`; Claude Code never mounts `claude-cli-mcp`; Codex never mounts `codex-cli-mcp`.
 2. **Child MCP stripping:** `claude-cli-mcp` passes `--strict-mcp-config --mcp-config '{"mcpServers":{}}'`
    by default (`disable_mcp=true`), preventing callback loops and prompt-cache inflation.
 3. **Single-Writer read-only defaults:** `agy --mode plan`, `claude --permission-mode plan`, `kiro-cli
-   --trust-tools fs_read,grep,glob,code,introspect`.
-4. **Argument & shell safety:** option tokens (`session_id`, `model`, `effort`, `family`, `mode`) are
-   validated to reject newlines and leading `-`; every subprocess is spawned with an `argv` list (never
-   `shell=True`); Windows console scripts install as native `.exe` launchers, and discovered npm `.cmd`
-   wrappers (like `claude.cmd`) are rewritten to `[node, <package>/cli.js]`.
+   --trust-tools fs_read,grep,glob,code,introspect`, `codex exec --sandbox read-only`.
+4. **Argument & shell safety:** option tokens (`session_id`, `model`, `effort`, `family`, `mode`, `sandbox`, `profile`, `image`) are
+   validated to reject newlines, NUL bytes, and leading `-`; every subprocess is spawned with an `argv` list (never
+   `shell=True`); Windows console scripts install as native `.exe` launchers, and discovered npm `.cmd`/`.ps1`
+   wrappers (like `claude.cmd` and `codex.cmd`) are rewritten to `[node, <package>/cli.js]`.
 
 ## Process hygiene & atomic persistence
 

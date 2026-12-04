@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT 许可证"></a>
 </p>
 
-<p><b>0反代、0第三方依赖：让 Claude Code / Antigravity / Codex 互相调用本机官方 CLI，遇 429 自动切号续跑。</b></p>
+<p><b>0反代、0第三方依赖：让 Claude Code / Antigravity / Kiro / Codex 互相调用本机官方 CLI，遇 429 自动切号续跑。</b></p>
 
 <p>
   <a href="#安装与自检">安装</a> ·
@@ -69,7 +69,7 @@ agy-run --doctor
 
 核心原则：**每个宿主只挂其他 CLI，绝不挂自己**（防止递归套娃）。
 
-### 最常用：在 Claude Code 里调度 Gemini（`agy`）和 Kiro
+### 最常用：在 Claude Code 里调度 Gemini（`agy`）、Kiro 和 Codex
 
 ```bash
 claude mcp add --scope user agy      -- agy-mcp
@@ -286,7 +286,7 @@ pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-全部 46 项单元测试完全离线运行（无需真实账号与外网），GitHub Actions 在 Ubuntu / Windows / macOS × Python 3.10 & 3.12 持续验证。贡献与安全报告请见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。
+全部单元测试完全离线运行（无需真实账号与外网），GitHub Actions 在 Ubuntu / Windows / macOS × Python 3.10 & 3.12 持续验证。贡献与安全报告请见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。
 
 </details>
 

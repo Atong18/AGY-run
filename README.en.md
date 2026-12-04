@@ -69,7 +69,7 @@ This installs **5 native commands**:
 
 Rule: **each host mounts only *other* CLIs, never itself** (prevents recursive loops).
 
-### Most popular: orchestrate Gemini (`agy`) and Kiro inside Claude Code
+### Most popular: orchestrate Gemini (`agy`), Kiro, and Codex inside Claude Code
 
 ```bash
 claude mcp add --scope user agy      -- agy-mcp
@@ -286,7 +286,7 @@ pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-All 46 unit tests run offline without accounts or network access, verified on Ubuntu, Windows, and macOS (Python 3.10 & 3.12) in GitHub Actions. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+All unit tests run offline without accounts or network access, verified on Ubuntu, Windows, and macOS (Python 3.10 & 3.12) in GitHub Actions. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 </details>
 

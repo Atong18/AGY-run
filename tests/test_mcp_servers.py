@@ -45,7 +45,7 @@ def _stdio_exchange(
 
 
 class TestStdioHandshake(unittest.TestCase):
-    def test_all_three_servers_initialize_and_list_tools(self) -> None:
+    def test_all_four_servers_initialize_and_list_tools(self) -> None:
         expected = [
             ("agy_run.agy_mcp", "agy-mcp", ["ask_agy"]),
             ("agy_run.claude_mcp", "claude-cli-mcp", ["ask_claude"]),
@@ -81,6 +81,15 @@ class TestStdioHandshake(unittest.TestCase):
         listed = [t["name"] for t in resps[0]["result"]["tools"]]
         self.assertEqual(listed, ["ask_agy", "ask_gemini"])
 
+    def test_codex_mcp_legacy_alias_env_flag(self) -> None:
+        resps = _stdio_exchange(
+            "agy_run.codex_mcp",
+            [{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}],
+            extra_env={codex_mcp.ENV_LEGACY_ALIAS: "1"},
+        )
+        listed = [t["name"] for t in resps[0]["result"]["tools"]]
+        self.assertEqual(listed, ["ask_codex", "codex"])
+
 
 class TestParameterValidation(unittest.TestCase):
     def test_agy_mcp_strict_validation(self) -> None:
@@ -102,7 +111,7 @@ class TestParameterValidation(unittest.TestCase):
                 res = agy_mcp.handle_tool_call(tool, args)
                 self.assertTrue(res["isError"])
 
-    def test_claude_and_kiro_strict_validation(self) -> None:
+    def test_claude_kiro_and_codex_strict_validation(self) -> None:
         for res in (
             claude_mcp.handle_tool_call("ask_claude", {"prompt": "hi", "disable_mcp": "yes"}),
             claude_mcp.handle_tool_call("ask_claude", {"prompt": "hi", "model": "-bad"}),
@@ -112,6 +121,7 @@ class TestParameterValidation(unittest.TestCase):
             codex_mcp.handle_tool_call("ask_codex", {"prompt": "hi", "model": "--bad"}),
             codex_mcp.handle_tool_call("ask_codex", {"prompt": "hi", "effort": "ultra;rm"}),
             codex_mcp.handle_tool_call("ask_codex", {"prompt": "hi", "image": ["nonexistent.png"]}),
+            codex_mcp.handle_tool_call("ask_codex", {"prompt": "hi", "image": ["bad\x00path.png"]}),
         ):
             self.assertTrue(res["isError"])
 
@@ -354,6 +364,12 @@ print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": 1200, "c
 """,
             encoding="utf-8",
         )
+        # Verify relative image resolution against cd, `--` separator before `-`, sandbox & profile pass-through
+        img_rel = Path("pics") / "ui.png"
+        img_abs = self.tmp / img_rel
+        img_abs.parent.mkdir(parents=True, exist_ok=True)
+        img_abs.write_bytes(b"\x89PNG\r\n")
+
         big_prompt = "P" * 40000
         with mock.patch.dict(os.environ, {"CODEX_EXE": str(fake_codex)}):
             res1 = codex_mcp.handle_tool_call(
@@ -363,6 +379,8 @@ print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": 1200, "c
                     "cd": str(self.tmp),
                     "model": "gpt-6.2-sol",
                     "effort": "ultra",
+                    "profile": "fast",
+                    "image": [str(img_rel)],
                 },
             )
         self.assertFalse(res1["isError"], res1["content"][0]["text"])
@@ -378,11 +396,15 @@ print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": 1200, "c
         self.assertEqual(got1["argv"][0], "exec")
         self.assertIn("--sandbox", got1["argv"])
         self.assertIn("read-only", got1["argv"])
+        self.assertIn("--profile", got1["argv"])
+        self.assertIn("fast", got1["argv"])
+        self.assertIn("--image", got1["argv"])
+        self.assertIn(str(img_abs.resolve()), got1["argv"])
         self.assertIn("gpt-6.2-sol", got1["argv"])
         self.assertIn('model_reasoning_effort="ultra"', got1["argv"])
-        self.assertEqual(got1["argv"][-1], "-")
+        self.assertEqual(got1["argv"][-2:], ["--", "-"])
 
-        # Verify resume command ordering and legacy "codex" tool alias
+        # Verify resume command ordering, `--` separator, explicit sandbox, and legacy "codex" tool alias
         with mock.patch.dict(os.environ, {"CODEX_EXE": str(fake_codex)}):
             res2 = codex_mcp.handle_tool_call(
                 "codex",
@@ -390,28 +412,54 @@ print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": 1200, "c
                     "prompt": "follow up",
                     "cd": str(self.tmp),
                     "session_id": "th-62-ultra",
+                    "sandbox": "workspace-write",
                     "model": "gpt-6.2-astra",
                     "effort": "ultra",
                 },
             )
         self.assertFalse(res2["isError"], res2["content"][0]["text"])
+        self.assertIn("mode: writable", res2["content"][0]["text"])
         got2 = json.loads(capture.read_text(encoding="utf-8"))
         self.assertIn("resume", got2["argv"])
-        self.assertEqual(got2["argv"][-2:], ["th-62-ultra", "-"])
+        self.assertIn("workspace-write", got2["argv"])
+        self.assertEqual(got2["argv"][-3:], ["--", "th-62-ultra", "-"])
 
-    def test_codex_jsonl_parser_distinguishes_fatal_errors_and_reconnecting(self) -> None:
-        raw_fail = "\n".join(
+    def test_codex_jsonl_parser_handles_fatal_after_message_item_errors_and_traceback(self) -> None:
+        # 1. Intermediate agent_message followed by turn.failed must still report error without masking
+        raw_mid_fail = "\n".join(
             [
-                json.dumps({"type": "thread.started", "thread_id": "th-err"}),
-                json.dumps({"type": "error", "message": "Reconnecting... 1/3"}),
-                json.dumps({"type": "turn.failed", "error": {"message": "Model not supported by provider"}}),
+                json.dumps({"type": "thread.started", "thread_id": "th-mid"}),
+                json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "Checking files..."}}),
+                json.dumps({"type": "error", "message": "Reconnecting... waiting for network (401 Unauthorized)"}),
+                json.dumps({"type": "error", "message": "401 Unauthorized"}),
+                json.dumps({"type": "turn.failed", "error": {"message": "401 Unauthorized"}}),
             ]
         )
-        txt, tid, is_err, _ = codex_mcp.parse_codex_jsonl(raw_fail)
+        txt, tid, is_err, _ = codex_mcp.parse_codex_jsonl(raw_mid_fail)
         self.assertTrue(is_err)
-        self.assertEqual(tid, "th-err")
-        self.assertIn("Model not supported", txt)
-        self.assertNotIn("Reconnecting", txt)
+        self.assertEqual(tid, "th-mid")
+        self.assertEqual(txt.count("401 Unauthorized"), 1)
+        self.assertIn("[partial output]", txt)
+        self.assertIn("Checking files...", txt)
+
+        # 2. Only item.type == "error" with no turn.completed must surface error rather than empty success
+        raw_item_only = "\n".join(
+            [
+                json.dumps({"type": "thread.started", "thread_id": "th-ie"}),
+                json.dumps({"type": "item.completed", "item": {"type": "error", "message": "Provider rejected request"}}),
+            ]
+        )
+        txt2, tid2, is_err2, _ = codex_mcp.parse_codex_jsonl(raw_item_only)
+        self.assertTrue(is_err2)
+        self.assertEqual(tid2, "th-ie")
+        self.assertIn("Provider rejected request", txt2)
+
+        # 3. Non-JSON panic/traceback after thread.started must not be discarded
+        raw_panic = json.dumps({"type": "thread.started", "thread_id": "th-p"}) + "\nthread 'main' panicked at crash\n"
+        txt3, tid3, is_err3, _ = codex_mcp.parse_codex_jsonl(raw_panic)
+        self.assertFalse(is_err3)
+        self.assertEqual(tid3, "th-p")
+        self.assertIn("panicked at crash", txt3)
 
 
 if __name__ == "__main__":

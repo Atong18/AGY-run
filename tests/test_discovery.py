@@ -92,6 +92,36 @@ class TestDiscovery(unittest.TestCase):
             cmd = discovery.resolve_agy_swap()
         self.assertEqual(cmd, [str(fake_bin)])
 
+    def test_resolve_codex_rewrites_cmd_ps1_and_extensionless_using_sibling_node(self) -> None:
+        npm_dir = self.tmp / "npm"
+        js_entry = npm_dir / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
+        js_entry.parent.mkdir(parents=True, exist_ok=True)
+        js_entry.write_text("console.log('ok');\n", encoding="utf-8")
+
+        sibling_node = npm_dir / "node.exe"
+        sibling_node.write_text("", encoding="utf-8")
+
+        for shim_name in ("codex.cmd", "codex.ps1", "codex"):
+            shim = npm_dir / shim_name
+            shim.write_text("shim\n", encoding="utf-8")
+            with (
+                mock.patch.object(discovery, "IS_WINDOWS", True),
+                mock.patch("shutil.which", return_value=None),
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        discovery.ENV_CODEX_EXE: str(shim),
+                        discovery.ENV_NODE_EXE: "",
+                    },
+                ),
+            ):
+                cmd = discovery.resolve_codex()
+            self.assertEqual(cmd, [str(sibling_node), str(js_entry)], shim_name)
+
+        missing = str(self.tmp / "missing_codex.exe")
+        with mock.patch.dict(os.environ, {discovery.ENV_CODEX_EXE: missing}):
+            self.assertIsNone(discovery.resolve_codex())
+
 
 if __name__ == "__main__":
     unittest.main()

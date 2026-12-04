@@ -33,7 +33,7 @@ VALID_SANDBOXES = ("read-only", "workspace-write", "danger-full-access")
 # Accepts current Codex reasoning tiers (none/minimal/low/medium/high/xhigh/max/ultra)
 # and any future alphanumeric effort level without hardcoding an upper cap.
 EFFORT_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$")
-RECONNECTING_RE = re.compile(r"^reconnecting\.\.\.\s+\d+/\d+", re.IGNORECASE)
+RECONNECTING_RE = re.compile(r"^reconnecting\.\.\.", re.IGNORECASE)
 
 _ASK_CODEX_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -87,7 +87,7 @@ _ASK_CODEX_SCHEMA: dict[str, Any] = {
         "image": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "Optional list of image file paths to attach (--image).",
+            "description": "Optional list of image file paths to attach (--image); relative paths resolve against `cd`.",
         },
         "timeout_s": {
             "type": "integer",
@@ -116,7 +116,7 @@ def build_tool_defs() -> list[dict[str, Any]]:
             "inputSchema": _ASK_CODEX_SCHEMA,
         }
     ]
-    if os.environ.get(ENV_LEGACY_ALIAS, "").strip().lower() in ("1", "true", "yes"):
+    if os.environ.get(ENV_LEGACY_ALIAS, "").strip().lower() in ("1", "true", "yes", "on"):
         tools.append(
             {
                 "name": "codex",
@@ -141,38 +141,75 @@ def _arg_effort(args: dict[str, Any]) -> str:
     return val
 
 
-def _arg_images(args: dict[str, Any]) -> list[str]:
+def _arg_images(args: dict[str, Any], work_dir: str) -> list[str]:
     raw = args.get("image")
     if raw is None:
         return []
     if not isinstance(raw, list):
         raise ArgError(f"image must be a list of file paths, got: {type(raw).__name__}")
     paths: list[str] = []
+    base = Path(work_dir)
     for item in raw:
         if not isinstance(item, str) or not item.strip():
             raise ArgError("each entry in image must be a non-empty file path string")
         cleaned = item.strip()
-        if "\n" in cleaned or "\r" in cleaned or cleaned.startswith("-"):
+        if "\n" in cleaned or "\r" in cleaned or "\x00" in cleaned or cleaned.startswith("-"):
             raise ArgError(f"invalid image path: {cleaned!r}")
-        if not Path(cleaned).expanduser().is_file():
+        cand = Path(cleaned).expanduser()
+        if not cand.is_absolute():
+            cand = base / cand
+        try:
+            exists = cand.is_file()
+        except OSError as exc:
+            raise ArgError(f"invalid image path {cleaned!r}: {exc}") from exc
+        if not exists:
             raise ArgError(f"image file does not exist: {cleaned}")
-        paths.append(str(Path(cleaned).expanduser().resolve()))
+        paths.append(str(cand.resolve()))
     return paths
+
+
+def _extract_error_message(obj: dict[str, Any], fallback_line: str) -> str:
+    msg = obj.get("message")
+    if isinstance(msg, str) and msg.strip():
+        return msg.strip()
+    err_obj = obj.get("error")
+    if isinstance(err_obj, dict):
+        nested = err_obj.get("message")
+        if isinstance(nested, str) and nested.strip():
+            return nested.strip()
+    elif isinstance(err_obj, str) and err_obj.strip():
+        return err_obj.strip()
+    return fallback_line
+
+
+def _dedupe_preserve_order(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
 
 
 def parse_codex_jsonl(raw_stdout: str) -> tuple[str, str | None, bool, str | None]:
     """Parse ``codex exec --json`` JSONL event stream.
 
     Returns ``(text, session_id, is_error, meta_note)``.
-    Non-fatal ``item.completed`` config warnings (``item.type == "error"``) are ignored
-    when the turn itself produces an ``agent_message`` or completes cleanly.
+    - Non-fatal ``item.completed`` config warnings (``item.type == "error"``) are ignored
+      when the turn produces an ``agent_message`` or completes normally.
+    - Fatal ``turn.failed`` / top-level ``error`` events are never masked by earlier
+      intermediate ``agent_message`` items.
     """
     thread_id: str | None = None
     messages: list[str] = []
     fatal_errors: list[str] = []
+    reconnecting_errors: list[str] = []
+    item_errors: list[str] = []
     usage_parts: list[str] = []
     plain_lines: list[str] = []
-    parsed_any_json = False
+    turn_completed = False
+    turn_failed = False
 
     for raw in (raw_stdout or "").splitlines():
         line = raw.strip()
@@ -188,7 +225,6 @@ def parse_codex_jsonl(raw_stdout: str) -> tuple[str, str | None, bool, str | Non
             continue
         if not isinstance(obj, dict):
             continue
-        parsed_any_json = True
 
         tid = obj.get("thread_id")
         if isinstance(tid, str) and tid.strip():
@@ -197,22 +233,27 @@ def parse_codex_jsonl(raw_stdout: str) -> tuple[str, str | None, bool, str | Non
         ev_type = str(obj.get("type") or "").lower()
         if ev_type == "item.completed":
             item = obj.get("item")
-            if isinstance(item, dict) and str(item.get("type") or "").lower() == "agent_message":
-                txt = item.get("text")
-                if isinstance(txt, str) and txt:
-                    messages.append(txt)
+            if isinstance(item, dict):
+                itype = str(item.get("type") or "").lower()
+                if itype == "agent_message":
+                    txt = item.get("text")
+                    if isinstance(txt, str) and txt:
+                        messages.append(txt)
+                elif itype == "error":
+                    imsg = _extract_error_message(item, "")
+                    if imsg:
+                        item_errors.append(imsg)
         elif ev_type == "turn.failed" or ev_type.endswith(".failed"):
-            err_obj = obj.get("error")
-            err_msg = err_obj.get("message") if isinstance(err_obj, dict) else (obj.get("message") or str(err_obj or ""))
-            if err_msg:
-                fatal_errors.append(str(err_msg))
-            else:
-                fatal_errors.append(line)
+            turn_failed = True
+            fatal_errors.append(_extract_error_message(obj, line))
         elif ev_type == "error":
-            err_msg = str(obj.get("message") or "")
-            if err_msg and not RECONNECTING_RE.match(err_msg):
+            err_msg = _extract_error_message(obj, line)
+            if RECONNECTING_RE.match(err_msg):
+                reconnecting_errors.append(err_msg)
+            else:
                 fatal_errors.append(err_msg)
         elif ev_type == "turn.completed":
+            turn_completed = True
             usage = obj.get("usage")
             if isinstance(usage, dict):
                 in_tok = usage.get("input_tokens")
@@ -228,13 +269,28 @@ def parse_codex_jsonl(raw_stdout: str) -> tuple[str, str | None, bool, str | Non
                     usage_parts.append(tok_str)
 
     note = usage_parts[-1] if usage_parts else None
+    deduped_fatal = _dedupe_preserve_order(fatal_errors)
+
+    if turn_failed or (deduped_fatal and not turn_completed):
+        err_text = "\n".join(deduped_fatal).strip()
+        if messages:
+            partial = "\n".join(messages).strip()
+            err_text = f"{err_text}\n\n[partial output]\n{partial}" if err_text else partial
+        return err_text, thread_id, True, note
+
     if messages:
         return "\n".join(messages).strip(), thread_id, False, note
-    if fatal_errors:
-        return "\n".join(fatal_errors).strip(), thread_id, True, note
-    if parsed_any_json:
-        return "", thread_id, False, note
-    return "\n".join(plain_lines).strip(), thread_id, False, note
+
+    if not turn_completed and item_errors:
+        return "\n".join(_dedupe_preserve_order(item_errors)).strip(), thread_id, True, note
+
+    if plain_lines:
+        return "\n".join(plain_lines).strip(), thread_id, False, note
+
+    if reconnecting_errors:
+        return reconnecting_errors[-1], thread_id, not turn_completed, note
+
+    return "", thread_id, False, note
 
 
 def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -251,13 +307,20 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         model = arg_token(args, "model")
         effort = _arg_effort(args)
         profile = arg_token(args, "profile")
-        images = _arg_images(args)
     except ArgError as exc:
         return format_tool_result(engine="codex-cli", ok=False, content=str(exc))
 
+    effective_sandbox = sandbox_override or ("read-only" if read_only else "workspace-write")
+    effective_read_only = effective_sandbox == "read-only"
+
     work_dir, dir_err = resolve_work_dir(args.get("cd"))
     if dir_err:
-        return format_tool_result(engine="codex-cli", ok=False, content=dir_err, read_only=read_only)
+        return format_tool_result(engine="codex-cli", ok=False, content=dir_err, read_only=effective_read_only)
+
+    try:
+        images = _arg_images(args, work_dir)
+    except ArgError as exc:
+        return format_tool_result(engine="codex-cli", ok=False, content=str(exc), read_only=effective_read_only)
 
     codex_cmd = resolve_codex()
     if not codex_cmd:
@@ -265,16 +328,14 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
             engine="codex-cli",
             ok=False,
             content="Codex CLI (`codex`) not found. Install @openai/codex or set CODEX_EXE.",
-            read_only=read_only,
+            read_only=effective_read_only,
         )
-
-    effective_sandbox = sandbox_override or ("read-only" if read_only else "workspace-write")
-    effective_read_only = effective_sandbox == "read-only"
 
     cmd = codex_cmd + ["exec", "--sandbox", effective_sandbox, "--cd", work_dir]
     if profile:
         cmd.extend(["--profile", profile])
 
+    # Place `--` before positional arguments so greedy `--image <FILE>...` never swallows `-`.
     if session_id:
         cmd.extend(["resume", "--skip-git-repo-check", "--json"])
         if model:
@@ -283,7 +344,7 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
             cmd.extend(["-c", f'model_reasoning_effort="{effort}"'])
         for img in images:
             cmd.extend(["--image", img])
-        cmd.extend([session_id, "-"])
+        cmd.extend(["--", session_id, "-"])
     else:
         cmd.extend(["--skip-git-repo-check", "--json"])
         if model:
@@ -292,7 +353,7 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
             cmd.extend(["-c", f'model_reasoning_effort="{effort}"'])
         for img in images:
             cmd.extend(["--image", img])
-        cmd.append("-")
+        cmd.extend(["--", "-"])
 
     res = run_cli_process(cmd, cwd=work_dir, stdin_text=prompt, timeout_s=timeout_s)
     if res["timed_out"]:
@@ -354,7 +415,7 @@ def main() -> int:
     return run_stdio_mcp_server(
         server_name="codex-cli-mcp",
         server_version=__version__,
-        tool_defs=build_tool_defs(),
+        tool_defs=build_tool_defs,
         tool_handler=handle_tool_call,
     )
 

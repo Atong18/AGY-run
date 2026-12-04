@@ -8,14 +8,15 @@ Never mount a host's own MCP bridge inside itself:
 
 | Host IDE / CLI | Mounted MCP Servers | Deliberately Excluded |
 | --- | --- | --- |
-| **Antigravity (`agy`)** | `claude-cli` (`claude-cli-mcp`), `kiro-cli` (`kiro-cli-mcp`), optional `codex` | `agy-mcp` (self-recursion) |
-| **Claude Code (`claude`)** | `agy` (`agy-mcp`), `kiro-cli` (`kiro-cli-mcp`), optional `codex` | `claude-cli-mcp` (self-recursion) |
+| **Antigravity (`agy`)** | `claude-cli` (`claude-cli-mcp`), `kiro-cli` (`kiro-cli-mcp`), `codex` (`codex-cli-mcp`) | `agy-mcp` (self-recursion) |
+| **Claude Code (`claude`)** | `agy` (`agy-mcp`), `kiro-cli` (`kiro-cli-mcp`), `codex` (`codex-cli-mcp`) | `claude-cli-mcp` (self-recursion) |
+| **Codex (`codex`)** | `agy` (`agy-mcp`), `claude-cli` (`claude-cli-mcp`), `kiro-cli` (`kiro-cli-mcp`) | `codex-cli-mcp` (self-recursion) |
 
 Additionally, `claude-cli-mcp` passes `--strict-mcp-config --mcp-config '{"mcpServers":{}}'` by default (`disable_mcp=true`), so a delegated Claude Code child process neither loads redundant MCP tool schemas into its prompt cache nor calls back into the host.
 
 ## 2. Single-Writer Principle
 
-1. **Read-only by default**: Every delegated MCP call (`ask_agy`, `ask_claude`, `ask_kiro`, `codex`) runs in read-only mode (`read_only=true` / `sandbox="read-only"`).
+1. **Read-only by default**: Every delegated MCP call (`ask_agy`, `ask_claude`, `ask_kiro`, `ask_codex`) runs in read-only mode (`read_only=true`).
 2. **Host owns disk writes**: External agents return diagnostics, design reviews, or unified diffs. The primary host agent verifies the recommendations and applies all file edits itself.
 3. **Explicit write opt-in**: Only pass `read_only=false` (or `sandbox="workspace-write"`) when the user explicitly authorizes the delegated agent to edit files directly, and never allow two agents to edit the same file concurrently.
 

@@ -134,12 +134,15 @@ print("swapped to next account")
             env={
                 "AGY_EXE": str(self.tmp / "missing_agy.exe"),
                 "AGY_SWAP_EXE": str(self.tmp / "missing_swap.exe"),
+                "CODEX_EXE": str(self.tmp / "missing_codex.exe"),
                 "AGY_SWAP_GUARD_DIR": str(self.guard_dir),
             },
         )
         self.assertEqual(r_doc_missing.returncode, 0, r_doc_missing.stderr)
         self.assertIn("[MISSING]", r_doc_missing.stdout)
         self.assertIn("[OPTIONAL]", r_doc_missing.stdout)
+        self.assertIn("codex", r_doc_missing.stdout)
+        self.assertIn("CODEX_EXE", r_doc_missing.stdout)
         self.assertIn("429 auto-swap is disabled", r_doc_missing.stdout)
 
         r_bad = _run_cli(["--family", "bogus", "--", "-p", "hi"], env=env)

@@ -75,21 +75,45 @@ def to_command(path: str) -> list[str]:
     low = path.lower()
     if low.endswith(".py"):
         return [sys.executable, path]
-    if IS_WINDOWS and (low.endswith(".cmd") or low.endswith(".bat")):
-        node_cmd = _npm_shim_to_node(Path(path))
-        if node_cmd:
-            return node_cmd
+    if IS_WINDOWS:
+        p = Path(path)
+        if low.endswith((".js", ".mjs", ".cjs")):
+            node = resolve_node(p.parent)
+            if node:
+                return [node, path]
+        elif low.endswith((".cmd", ".bat", ".ps1")) or (not p.suffix and (p.parent / "node_modules").is_dir()):
+            node_cmd = _npm_shim_to_node(p)
+            if node_cmd:
+                return node_cmd
     return [path]
 
 
-def resolve_node() -> str | None:
-    """Locate the Node.js binary (``NODE_EXE`` override, then ``PATH``)."""
-    override = os.environ.get(ENV_NODE_EXE, "").strip()
+def resolve_node(hint_dir: Path | None = None) -> str | None:
+    """Locate the Node.js binary (``NODE_EXE`` override -> ``hint_dir`` -> ``PATH`` -> well-known Windows dirs)."""
+    override = os.environ.get(ENV_NODE_EXE, "").strip().strip('"')
     if override:
-        if os.path.isfile(override):
-            return override
-        return shutil.which(override)
-    return shutil.which("node")
+        expanded = os.path.expanduser(override)
+        if os.path.isfile(expanded):
+            return expanded
+        return shutil.which(expanded)
+
+    if IS_WINDOWS and hint_dir is not None:
+        sibling = hint_dir / "node.exe"
+        if sibling.is_file():
+            return str(sibling)
+
+    found = shutil.which("node")
+    if found:
+        return found
+
+    if IS_WINDOWS:
+        for cand in (
+            _program_files() / "nodejs" / "node.exe",
+            _local_appdata() / "Programs" / "nodejs" / "node.exe",
+        ):
+            if cand.is_file():
+                return str(cand)
+    return None
 
 
 # npm shim name -> package-relative JS entry candidates
@@ -105,11 +129,11 @@ _NPM_JS_ENTRIES: dict[str, list[tuple[str, ...]]] = {
 
 
 def _npm_shim_to_node(shim: Path) -> list[str] | None:
-    """Rewrite an npm ``foo.cmd`` shim to ``node <package>/cli.js`` when possible."""
+    """Rewrite an npm ``foo.cmd``/``foo.ps1``/extensionless shim to ``node <package>/cli.js`` when possible."""
     entries = _NPM_JS_ENTRIES.get(shim.stem.lower())
     if not entries:
         return None
-    node = resolve_node()
+    node = resolve_node(shim.parent)
     if not node:
         return None
     modules = shim.parent / "node_modules"
