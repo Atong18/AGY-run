@@ -1,4 +1,4 @@
-"""Tests for agy_mcp, claude_mcp and kiro_mcp: stdio JSON-RPC handshake, validation and tool calls."""
+"""Tests for agy_mcp, claude_mcp, kiro_mcp and codex_mcp: stdio JSON-RPC handshake, validation and tool calls."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ SRC_DIR = str(Path(__file__).resolve().parents[1] / "src")
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from agy_run import agy_mcp, claude_mcp, kiro_mcp
+from agy_run import agy_mcp, claude_mcp, codex_mcp, kiro_mcp
 
 
 def _stdio_exchange(
@@ -50,6 +50,7 @@ class TestStdioHandshake(unittest.TestCase):
             ("agy_run.agy_mcp", "agy-mcp", ["ask_agy"]),
             ("agy_run.claude_mcp", "claude-cli-mcp", ["ask_claude"]),
             ("agy_run.kiro_mcp", "kiro-cli-mcp", ["ask_kiro"]),
+            ("agy_run.codex_mcp", "codex-cli-mcp", ["ask_codex"]),
         ]
         for module, server_name, tool_names in expected:
             with self.subTest(module=module):
@@ -107,6 +108,10 @@ class TestParameterValidation(unittest.TestCase):
             claude_mcp.handle_tool_call("ask_claude", {"prompt": "hi", "model": "-bad"}),
             kiro_mcp.handle_tool_call("ask_kiro", {"prompt": "hi", "mode": "bogus"}),
             kiro_mcp.handle_tool_call("ask_kiro", {"prompt": "hi", "timeout_s": 1}),
+            codex_mcp.handle_tool_call("ask_codex", {"prompt": "hi", "sandbox": "invalid"}),
+            codex_mcp.handle_tool_call("ask_codex", {"prompt": "hi", "model": "--bad"}),
+            codex_mcp.handle_tool_call("ask_codex", {"prompt": "hi", "effort": "ultra;rm"}),
+            codex_mcp.handle_tool_call("ask_codex", {"prompt": "hi", "image": ["nonexistent.png"]}),
         ):
             self.assertTrue(res["isError"])
 
@@ -333,6 +338,80 @@ print(json.dumps({"type": "result", "data": {"text": "If not logged in, run kiro
         self.assertTrue(res["isError"])
         self.assertIn("Quota blocked", res["content"][0]["text"])
         self.assertIn("session_id: kr-e0", res["content"][0]["text"])
+
+    def test_codex_mcp_unrestricted_model_ultra_effort_stdin_and_resume(self) -> None:
+        capture = self.tmp / "codex_capture.json"
+        fake_codex = self.tmp / "fake_codex.py"
+        fake_codex.write_text(
+            f"""
+import json, sys
+from pathlib import Path
+Path({str(capture)!r}).write_text(json.dumps({{"argv": sys.argv[1:], "stdin": sys.stdin.read()}}), encoding="utf-8")
+print(json.dumps({{"type": "thread.started", "thread_id": "th-62-ultra"}}))
+print(json.dumps({{"type": "item.completed", "item": {{"id": "item_0", "type": "error", "message": "deprecated config warning"}}}}))
+print(json.dumps({{"type": "item.completed", "item": {{"id": "item_1", "type": "agent_message", "text": "SOL_62_ULTRA_OK"}}}}))
+print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": 1200, "cached_input_tokens": 900, "output_tokens": 20, "reasoning_output_tokens": 12}}}}))
+""",
+            encoding="utf-8",
+        )
+        big_prompt = "P" * 40000
+        with mock.patch.dict(os.environ, {"CODEX_EXE": str(fake_codex)}):
+            res1 = codex_mcp.handle_tool_call(
+                "ask_codex",
+                {
+                    "prompt": big_prompt,
+                    "cd": str(self.tmp),
+                    "model": "gpt-6.2-sol",
+                    "effort": "ultra",
+                },
+            )
+        self.assertFalse(res1["isError"], res1["content"][0]["text"])
+        t1 = res1["content"][0]["text"]
+        self.assertIn("SOL_62_ULTRA_OK", t1)
+        self.assertIn("session_id: th-62-ultra", t1)
+        self.assertIn("model: gpt-6.2-sol", t1)
+        self.assertIn("effort: ultra", t1)
+        self.assertIn("cached:900", t1)
+
+        got1 = json.loads(capture.read_text(encoding="utf-8"))
+        self.assertEqual(len(got1["stdin"]), 40000)
+        self.assertEqual(got1["argv"][0], "exec")
+        self.assertIn("--sandbox", got1["argv"])
+        self.assertIn("read-only", got1["argv"])
+        self.assertIn("gpt-6.2-sol", got1["argv"])
+        self.assertIn('model_reasoning_effort="ultra"', got1["argv"])
+        self.assertEqual(got1["argv"][-1], "-")
+
+        # Verify resume command ordering and legacy "codex" tool alias
+        with mock.patch.dict(os.environ, {"CODEX_EXE": str(fake_codex)}):
+            res2 = codex_mcp.handle_tool_call(
+                "codex",
+                {
+                    "prompt": "follow up",
+                    "cd": str(self.tmp),
+                    "session_id": "th-62-ultra",
+                    "model": "gpt-6.2-astra",
+                    "effort": "ultra",
+                },
+            )
+        self.assertFalse(res2["isError"], res2["content"][0]["text"])
+        got2 = json.loads(capture.read_text(encoding="utf-8"))
+        self.assertIn("resume", got2["argv"])
+        self.assertEqual(got2["argv"][-2:], ["th-62-ultra", "-"])
+
+    def test_codex_jsonl_parser_distinguishes_fatal_errors_and_reconnecting(self) -> None:
+        raw_fail = "\n".join(
+            [
+                json.dumps({"type": "thread.started", "thread_id": "th-err"}),
+                json.dumps({"type": "error", "message": "Reconnecting... 1/3"}),
+                json.dumps({"type": "turn.failed", "error": {"message": "Model not supported by provider"}}),
+            ]
+        )
+        txt, tid, is_err, _ = codex_mcp.parse_codex_jsonl(raw_fail)
+        self.assertTrue(is_err)
+        self.assertEqual(tid, "th-err")
+        self.assertIn("Model not supported", txt)
+        self.assertNotIn("Reconnecting", txt)
 
 
 if __name__ == "__main__":

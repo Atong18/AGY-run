@@ -49,6 +49,7 @@ from agy_run.discovery import (
     resolve_agy,
     resolve_agy_swap,
     resolve_claude,
+    resolve_codex,
     resolve_kiro,
 )
 from agy_run.mcp_core import child_env, kill_process_tree, popen_kwargs
@@ -366,6 +367,7 @@ def _run_doctor() -> int:
     swap_cmd = resolve_agy_swap()
     claude_cmd = resolve_claude()
     kiro_cmd = resolve_kiro()
+    codex_cmd = resolve_codex()
     gdir = guard_dir()
 
     def _fmt(cmd: list[str] | None, *, required: bool, hint: str) -> str:
@@ -380,6 +382,7 @@ def _run_doctor() -> int:
         f"  agy-swap   : {_fmt(swap_cmd, required=False, hint='optional, needed for 429 auto-swap; set AGY_SWAP_EXE')}",
         f"  claude     : {_fmt(claude_cmd, required=False, hint='optional, needed for claude-cli-mcp; set CLAUDE_EXE')}",
         f"  kiro-cli   : {_fmt(kiro_cmd, required=False, hint='optional, needed for kiro-cli-mcp; set KIRO_EXE')}",
+        f"  codex      : {_fmt(codex_cmd, required=False, hint='optional, needed for codex-cli-mcp; set CODEX_EXE')}",
         f"  guard_dir  : {gdir}",
     ]
     if swap_cmd:

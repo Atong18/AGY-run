@@ -1,9 +1,9 @@
-"""Cross-platform executable discovery for agy / agy-swap / claude / kiro-cli.
+"""Cross-platform executable discovery for agy / agy-swap / claude / kiro-cli / codex.
 
 Resolution order for every tool:
 
 1. Explicit environment override (``AGY_EXE``, ``AGY_SWAP_EXE``, ``CLAUDE_EXE``,
-   ``KIRO_EXE``). The value may be an absolute path or a bare command name that
+   ``KIRO_EXE``, ``CODEX_EXE``). The value may be an absolute path or a bare command name that
    is looked up on ``PATH``. If it is set but cannot be resolved, discovery
    fails loudly instead of silently picking another binary.
 2. Well-known per-user / system install locations on Windows, macOS and Linux.
@@ -33,6 +33,7 @@ ENV_AGY_EXE = "AGY_EXE"
 ENV_AGY_SWAP_EXE = "AGY_SWAP_EXE"
 ENV_CLAUDE_EXE = "CLAUDE_EXE"
 ENV_KIRO_EXE = "KIRO_EXE"
+ENV_CODEX_EXE = "CODEX_EXE"
 ENV_NODE_EXE = "NODE_EXE"
 
 
@@ -96,6 +97,9 @@ _NPM_JS_ENTRIES: dict[str, list[tuple[str, ...]]] = {
     "claude": [
         ("@anthropic-ai", "claude-code", "cli.js"),
         ("@anthropic-ai", "claude-code", "cli.mjs"),
+    ],
+    "codex": [
+        ("@openai", "codex", "bin", "codex.js"),
     ],
 }
 
@@ -224,3 +228,15 @@ def resolve_kiro() -> list[str] | None:
     if IS_MACOS:
         cands = cands + [Path("/Applications/Kiro CLI.app/Contents/MacOS/kiro-cli")]
     return find_executable(env_var=ENV_KIRO_EXE, names=["kiro-cli"], candidates=cands)
+
+
+def resolve_codex() -> list[str] | None:
+    """OpenAI Codex CLI (``codex``). Rewrites Windows npm ``codex.cmd`` to ``node codex.js``."""
+    home = Path.home()
+    npm_dir = _roaming_appdata() / "npm"
+    win = [
+        home / ".local" / "bin" / "codex.exe",
+        npm_dir / "codex.cmd",
+    ]
+    cands = _bin_candidates("codex", win)
+    return find_executable(env_var=ENV_CODEX_EXE, names=["codex"], candidates=cands)

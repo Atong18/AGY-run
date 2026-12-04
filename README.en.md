@@ -30,7 +30,7 @@
 
 ## What It Does
 
-* **Proxy-free multi-CLI MCP bridge**: Exposes locally signed-in `agy`, `claude`, and `kiro-cli` as minimal stdio MCP tools (`ask_agy`, `ask_claude`, `ask_kiro`) — **no token scraping, no API proxy**.
+* **Proxy-free multi-CLI MCP bridge**: Exposes locally signed-in `agy`, `claude`, `kiro-cli`, and `codex` as minimal stdio MCP tools (`ask_agy`, `ask_claude`, `ask_kiro`, `ask_codex`) — **no token scraping, no API proxy**, and unrestricted model/reasoning pass-through (including latest models like `gpt-6.2-sol` / `gpt-6.2-astra` and `ultra` effort).
 * **Automatic 429 swap & resume**: Pairs with [`agy-swap`](https://github.com/aklkbqx/agy-swap) to switch to the next healthy account in the same model family on genuine quota errors, resuming with `--conversation` (with one-shot fresh-session fallback if the new account rejects a cross-account conversation ID).
 * **One swap across concurrent workers**: `agy-mcp` and parallel `agy-run` workers share one cross-process file lock and monotonic per-family counters, collapsing concurrent 429 bursts into a single swap.
 * **Read-only, loop-free & zero dependencies**: Pure Python ≥ 3.10 stdlib with native `.exe` shims on Windows; delegated calls run read-only by default and child `claude` disables nested MCP servers.
@@ -39,7 +39,7 @@
 
 ## Install & Check
 
-Requires **Python ≥ 3.10** and the official CLIs you want to bridge (`agy`, `claude`, `kiro-cli`, signed in locally).
+Requires **Python ≥ 3.10** and the official CLIs you want to bridge (`agy`, `claude`, `kiro-cli`, `codex`, signed in locally).
 
 ```bash
 # Recommended: isolated global native binaries via uv
@@ -56,11 +56,12 @@ Verify discovered CLIs right after installation:
 agy-run --doctor
 ```
 
-This installs **4 native commands**:
+This installs **5 native commands**:
 * `agy-run` — quota-aware `agy` wrapper (pass-through + archive modes; also `python -m agy_run`)
 * `agy-mcp` — stdio MCP server for Antigravity CLI (`ask_agy`, legacy alias `ask_gemini`)
 * `claude-cli-mcp` — stdio MCP server for Claude Code (`ask_claude`)
 * `kiro-cli-mcp` — stdio MCP server for Kiro CLI (`ask_kiro`, with `mode="spec"`)
+* `codex-cli-mcp` — stdio MCP server for Codex CLI (`ask_codex`, legacy alias `codex`; stdin prompts, unrestricted models & reasoning effort up to `ultra`)
 
 ---
 
@@ -73,6 +74,7 @@ Rule: **each host mounts only *other* CLIs, never itself** (prevents recursive l
 ```bash
 claude mcp add --scope user agy      -- agy-mcp
 claude mcp add --scope user kiro-cli -- kiro-cli-mcp
+claude mcp add --scope user codex    -- codex-cli-mcp
 ```
 
 Restart Claude Code and call it directly in chat:
@@ -91,9 +93,9 @@ Use ask_agy (model gemini-4-neon-high) in read-only mode to audit concurrency ri
 ```json
 {
   "mcpServers": {
-    "agy":      { "command": "agy-mcp",      "args": [] },
-    "kiro-cli": { "command": "kiro-cli-mcp", "args": [] },
-    "codex":    { "command": "codex",        "args": ["mcp-server"] }
+    "agy":      { "command": "agy-mcp",       "args": [] },
+    "kiro-cli": { "command": "kiro-cli-mcp",  "args": [] },
+    "codex":    { "command": "codex-cli-mcp", "args": [] }
   }
 }
 ```
@@ -105,7 +107,7 @@ Use ask_agy (model gemini-4-neon-high) in read-only mode to audit concurrency ri
   "mcpServers": {
     "claude-cli": { "command": "claude-cli-mcp", "args": [] },
     "kiro-cli":   { "command": "kiro-cli-mcp",   "args": [] },
-    "codex":      { "command": "codex",          "args": ["mcp-server"] }
+    "codex":      { "command": "codex-cli-mcp",  "args": [] }
   }
 }
 ```
@@ -211,7 +213,7 @@ agy-run --out runs/task1.json --err runs/task1.err \
 
 * **Cross-process lock + causal dedupe**: Shares `swap.lock` and atomically written `last_swap.json` (per-family monotonic `family_seqs`) under `~/.gemini/agy-swap/.agy_swap_guard/`. N workers failing on one depleted account trigger 1 swap, while consecutive empty accounts rotate again immediately.
 * **Strict 429 detection**: Scans only stderr, JSON `error`, and failed responses — never normal output bodies.
-* **Single-writer defaults**: `ask_agy` (`--mode plan`), `ask_claude` (`--permission-mode plan` + `disable_mcp=true`), and `ask_kiro` (read-only allowlist) default to read-only unless `read_only: false` is passed explicitly.
+* **Single-writer defaults**: `ask_agy` (`--mode plan`), `ask_claude` (`--permission-mode plan` + `disable_mcp=true`), `ask_kiro` (read-only allowlist), and `ask_codex` (`--sandbox read-only`) default to read-only unless `read_only: false` is passed explicitly.
 
 See [docs/architecture.md](docs/architecture.md) for lock semantics, state schema, and resume rules.
 
@@ -241,20 +243,21 @@ Wrapper flags are parsed only at the start of `argv`; everything after `--` or t
 </details>
 
 <details>
-<summary><b>2. MCP tool parameters (<code>ask_agy</code> / <code>ask_claude</code> / <code>ask_kiro</code>)</b></summary>
+<summary><b>2. MCP tool parameters (<code>ask_agy</code> / <code>ask_claude</code> / <code>ask_kiro</code> / <code>ask_codex</code>)</b></summary>
 
 | Parameter | Tools | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `prompt` | all | required | Task instructions (prefer file paths over pasting entire files) |
+| `prompt` | all | required | Task instructions (delivered via stdin; prefer file paths over pasting entire files) |
 | `cd` | all | cwd | Absolute working directory for the delegated CLI |
 | `session_id` | all | – | Previous `session_id` to continue the conversation |
 | `read_only` | all | `true` | Read-only by default; pass `false` only for explicit file edits |
-| `model` | all | – | Model alias or ID accepted by the target CLI (e.g. `agy models`) |
-| `effort` | all | – | `low` / `medium` / `high` / `xhigh` / `max` |
+| `model` | all | – | Model alias or ID accepted by the target CLI (e.g. `gpt-6.2-sol`, `gpt-6.2-astra`, `agy models`) |
+| `effort` | all | – | `low` / `medium` / `high` / `xhigh` / `max` (`ask_codex` also passes `ultra` and any future tier unrestricted) |
 | `timeout_s` | all | `300` | Total timeout budget in seconds (`5`–`1800`) |
 | `family` | `ask_agy` | inferred | Optional family override: `claude` / `gemini` / `gpt` / `argon` |
 | `disable_mcp` | `ask_claude` | `true` | Disable child Claude's external MCP servers |
 | `mode` | `ask_kiro` | – | `default` or `spec` |
+| `sandbox` / `profile` / `image` | `ask_codex` | `read-only` | Explicit sandbox override, config profile, or attached image paths |
 
 </details>
 
@@ -263,11 +266,11 @@ Wrapper flags are parsed only at the start of `argv`; everything after `--` or t
 
 | Variable | Purpose | Default |
 | :--- | :--- | :--- |
-| `AGY_EXE` / `AGY_SWAP_EXE` / `CLAUDE_EXE` / `KIRO_EXE` | Explicit CLI path override (fails loudly if invalid) | auto-discovered + `PATH` |
+| `AGY_EXE` / `AGY_SWAP_EXE` / `CLAUDE_EXE` / `KIRO_EXE` / `CODEX_EXE` | Explicit CLI path override (fails loudly if invalid) | auto-discovered + `PATH` |
 | `NODE_EXE` | Node.js binary for Windows npm `.cmd` → `node <cli.js>` rewrite | `node` on `PATH` |
 | `AGY_SWAP_GUARD_DIR` | Shared directory for `swap.lock` and `last_swap.json` | `~/.gemini/agy-swap/.agy_swap_guard` |
 | `AGY_DEFAULT_SWAP_FAMILY` | Fallback swap family when `--model` does not imply one | `gemini` |
-| `AGY_MCP_LEGACY_ALIAS` | Set `1` to also list `ask_gemini` in `tools/list` | unset (`ask_gemini` calls always work) |
+| `AGY_MCP_LEGACY_ALIAS` / `CODEX_MCP_LEGACY_ALIAS` | Set `1` to also list `ask_gemini` / `codex` in `tools/list` | unset (direct calls always work) |
 
 </details>
 
@@ -283,7 +286,7 @@ pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-All 44 unit tests run offline without accounts or network access, verified on Ubuntu, Windows, and macOS (Python 3.10 & 3.12) in GitHub Actions. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+All 46 unit tests run offline without accounts or network access, verified on Ubuntu, Windows, and macOS (Python 3.10 & 3.12) in GitHub Actions. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 </details>
 

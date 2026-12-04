@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agy-run"
 dynamic = ["version"]
-description = "Zero-dependency cross-process account-swap guard, auto-resume CLI wrapper and anti-recursion MCP bridges for Antigravity (agy), Claude Code and Kiro CLIs."
+description = "Zero-dependency cross-process account-swap guard, auto-resume CLI wrapper and anti-recursion MCP bridges for Antigravity (agy), Claude Code, Kiro and Codex CLIs."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -17,6 +17,7 @@ keywords = [
     "model-context-protocol",
     "claude-code",
     "kiro",
+    "codex",
     "cli-wrapper",
     "rate-limit",
     "account-rotation",
@@ -50,6 +51,7 @@ agy-run = "agy_run.cli:main"
 agy-mcp = "agy_run.agy_mcp:main"
 claude-cli-mcp = "agy_run.claude_mcp:main"
 kiro-cli-mcp = "agy_run.kiro_mcp:main"
+codex-cli-mcp = "agy_run.codex_mcp:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }

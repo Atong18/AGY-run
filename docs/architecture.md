@@ -23,6 +23,7 @@ the [README](../README.md) ([English](../README.en.md)).
 | `agy_run.agy_mcp` | `agy-mcp` | `ask_agy` (plus compatible `ask_gemini`) backed by `agy`, integrated with `swap_guard` (up to 2 auto-swaps per call) |
 | `agy_run.claude_mcp` | `claude-cli-mcp` | `ask_claude` backed by `claude`, read-only `plan` default and `disable_mcp=true` isolation |
 | `agy_run.kiro_mcp` | `kiro-cli-mcp` | `ask_kiro` backed by `kiro-cli`, read-only tool allowlist (`fs_read,grep,glob,code,introspect`) and optional `mode="spec"` |
+| `agy_run.codex_mcp` | `codex-cli-mcp` | `ask_codex` (plus compatible `codex`) backed by `codex exec - --json`, stdin prompts, read-only sandbox default, unrestricted `model` and `effort` pass-through up to `ultra` |
 
 Runtime dependencies: **none** (Python ≥ 3.10 standard library only).
 

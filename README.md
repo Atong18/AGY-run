@@ -30,7 +30,7 @@
 
 ## 核心功能
 
-* **无反代多 CLI 互调**：把本机已登录的 `agy`（Gemini）、`claude`、`kiro-cli` 暴露为标准 MCP 工具（`ask_agy` / `ask_claude` / `ask_kiro`），**不抓 Token、不走 API 反代**。
+* **无反代多 CLI 互调**：把本机已登录的 `agy`（Gemini）、`claude`、`kiro-cli`、`codex` 暴露为标准 MCP 工具（`ask_agy` / `ask_claude` / `ask_kiro` / `ask_codex`），**不抓 Token、不走 API 反代**，模型与推理档位无硬编码限制（支持 `gpt-6.2-sol` / `gpt-6.2-astra` 及 `ultra` 等最新最高推理）。
 * **遇 429 自动切号续跑**：配合 [`agy-swap`](https://github.com/aklkbqx/agy-swap)，触发真实限流或额度耗尽时自动切到同模型族下一个可用账号，优先用 `--conversation` 续跑；若新号拒绝跨号会话则自动回退到新会话重跑一次。
 * **多并发只切 1 次号**：`agy-mcp` 与任意数量的后台 `agy-run` 共用同一把跨进程文件锁和单调序号，并发撞 429 自动合并切号、连续空号也不卡死。
 * **默认只读防套娃、零依赖**：纯 Python ≥ 3.10 标准库，Windows 自动生成原生 `.exe`；子模型默认只读（由主控统一落盘改代码），子 `claude` 默认关闭嵌套 MCP。
@@ -39,7 +39,7 @@
 
 ## 安装与自检
 
-环境要求：**Python ≥ 3.10**，以及你想桥接的本机官方 CLI（`agy` / `claude` / `kiro-cli`，已登录）。
+环境要求：**Python ≥ 3.10**，以及你想桥接的本机官方 CLI（`agy` / `claude` / `kiro-cli` / `codex`，已登录）。
 
 ```bash
 # 推荐：uv 隔离安装（全局生成原生命令）
@@ -56,11 +56,12 @@ pipx install git+https://github.com/Atong18/AGY-run.git
 agy-run --doctor
 ```
 
-安装后即可直接使用 **4 个命令**：
+安装后即可直接使用 **5 个命令**：
 * `agy-run`：`agy` 自动切号包装器（支持直通与归档模式，也可 `python -m agy_run`）
 * `agy-mcp`：Antigravity CLI 的 MCP Server（工具 `ask_agy`，兼容旧名 `ask_gemini`）
 * `claude-cli-mcp`：Claude Code 的 MCP Server（工具 `ask_claude`）
 * `kiro-cli-mcp`：Kiro CLI 的 MCP Server（工具 `ask_kiro`，支持 `mode="spec"`）
+* `codex-cli-mcp`：Codex CLI 的 MCP Server（工具 `ask_codex`，兼容旧名 `codex`；stdin 传 Prompt，无限制透传最新模型与最高 `ultra` 推理强度）
 
 ---
 
@@ -73,6 +74,7 @@ agy-run --doctor
 ```bash
 claude mcp add --scope user agy      -- agy-mcp
 claude mcp add --scope user kiro-cli -- kiro-cli-mcp
+claude mcp add --scope user codex    -- codex-cli-mcp
 ```
 
 重启 Claude Code 后直接对话即可，例如：
@@ -91,9 +93,9 @@ claude mcp add --scope user kiro-cli -- kiro-cli-mcp
 ```json
 {
   "mcpServers": {
-    "agy":      { "command": "agy-mcp",      "args": [] },
-    "kiro-cli": { "command": "kiro-cli-mcp", "args": [] },
-    "codex":    { "command": "codex",        "args": ["mcp-server"] }
+    "agy":      { "command": "agy-mcp",       "args": [] },
+    "kiro-cli": { "command": "kiro-cli-mcp",  "args": [] },
+    "codex":    { "command": "codex-cli-mcp", "args": [] }
   }
 }
 ```
@@ -105,7 +107,7 @@ claude mcp add --scope user kiro-cli -- kiro-cli-mcp
   "mcpServers": {
     "claude-cli": { "command": "claude-cli-mcp", "args": [] },
     "kiro-cli":   { "command": "kiro-cli-mcp",   "args": [] },
-    "codex":      { "command": "codex",          "args": ["mcp-server"] }
+    "codex":      { "command": "codex-cli-mcp",  "args": [] }
   }
 }
 ```
@@ -211,7 +213,7 @@ agy-run --out runs/task1.json --err runs/task1.err \
 
 * **跨进程互斥 + 因果去重**：共享 `~/.gemini/agy-swap/.agy_swap_guard/` 下的 `swap.lock` 与原子写入的 `last_swap.json`（按模型族单调递增 `family_seqs`）。N 个并发任务同时撞 429 只切 1 次号；若新号仍是空号则立即继续切下一个。
 * **精准识别 429**：仅扫描 stderr / JSON `error` / 失败响应，不扫描正常回答正文，代码或时间戳里的 `429` 不会误触发。
-* **单写者与隔离**：`ask_agy`（`--mode plan`）、`ask_claude`（`--permission-mode plan` + `disable_mcp=true`）、`ask_kiro`（只读工具白名单）均默认只读，仅在显式传 `read_only: false` 时放开写入。
+* **单写者与隔离**：`ask_agy`（`--mode plan`）、`ask_claude`（`--permission-mode plan` + `disable_mcp=true`）、`ask_kiro`（只读工具白名单）与 `ask_codex`（`--sandbox read-only`）均默认只读，仅在显式传 `read_only: false` 时放开写入。
 
 详细锁语义、状态结构与重试规则见 [docs/architecture.md](docs/architecture.md)。
 
@@ -241,20 +243,21 @@ agy-run --out runs/task1.json --err runs/task1.err \
 </details>
 
 <details>
-<summary><b>2. MCP 工具参数（<code>ask_agy</code> / <code>ask_claude</code> / <code>ask_kiro</code>）</b></summary>
+<summary><b>2. MCP 工具参数（<code>ask_agy</code> / <code>ask_claude</code> / <code>ask_kiro</code> / <code>ask_codex</code>）</b></summary>
 
 | 参数 | 适用工具 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `prompt` | 全部 | 必填 | 任务描述（建议传工作目录与文件路径） |
+| `prompt` | 全部 | 必填 | 任务描述（全员走 stdin，建议传工作目录与文件路径） |
 | `cd` | 全部 | 当前目录 | 委派 CLI 的绝对工作目录 |
 | `session_id` | 全部 | – | 传入上次返回的 `session_id` 续接多轮对话 |
 | `read_only` | 全部 | `true` | 默认只读；显式授权改文件时传 `false` |
-| `model` | 全部 | – | 底层 CLI 支持的模型别名或 ID（如 `agy models`） |
-| `effort` | 全部 | – | `low` / `medium` / `high` / `xhigh` / `max` |
+| `model` | 全部 | – | 底层 CLI 支持的模型别名或 ID（如 `gpt-6.2-sol` / `gpt-6.2-astra`、`agy models`） |
+| `effort` | 全部 | – | `low` / `medium` / `high` / `xhigh` / `max`（`ask_codex` 额外无限制透传 `ultra` 等最新档位） |
 | `timeout_s` | 全部 | `300` | 总超时预算秒数（`5`–`1800`） |
 | `family` | `ask_agy` | 自动推断 | 可选模型族覆写：`claude` / `gemini` / `gpt` / `argon` |
 | `disable_mcp` | `ask_claude` | `true` | 禁用子 Claude 的外挂 MCP，防递归与缓存膨胀 |
 | `mode` | `ask_kiro` | – | `default` 或 `spec` |
+| `sandbox` / `profile` / `image` | `ask_codex` | `read-only` | 显式沙箱覆写、配置 profile 或附带图片路径列表 |
 
 </details>
 
@@ -263,11 +266,11 @@ agy-run --out runs/task1.json --err runs/task1.err \
 
 | 环境变量 | 作用 | 默认值 |
 | :--- | :--- | :--- |
-| `AGY_EXE` / `AGY_SWAP_EXE` / `CLAUDE_EXE` / `KIRO_EXE` | 显式指定对应 CLI 路径（设置后若不存在会直接报错） | 自动探测 + `PATH` |
+| `AGY_EXE` / `AGY_SWAP_EXE` / `CLAUDE_EXE` / `KIRO_EXE` / `CODEX_EXE` | 显式指定对应 CLI 路径（设置后若不存在会直接报错） | 自动探测 + `PATH` |
 | `NODE_EXE` | Windows 改写 npm `.cmd` 为 `node <cli.js>` 时的 Node 路径 | `PATH` 中的 `node` |
 | `AGY_SWAP_GUARD_DIR` | 共享 `swap.lock` 与 `last_swap.json` 目录 | `~/.gemini/agy-swap/.agy_swap_guard` |
 | `AGY_DEFAULT_SWAP_FAMILY` | 无法从 `--model` 推断时的默认切号模型族 | `gemini` |
-| `AGY_MCP_LEGACY_ALIAS` | 设为 `1` 时在 `tools/list` 同时暴露旧名 `ask_gemini` | 未设置（调用始终兼容） |
+| `AGY_MCP_LEGACY_ALIAS` / `CODEX_MCP_LEGACY_ALIAS` | 设为 `1` 时在 `tools/list` 同时暴露旧名 `ask_gemini` / `codex` | 未设置（直接调用始终兼容） |
 
 </details>
 
@@ -283,7 +286,7 @@ pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-全部 44 项单元测试完全离线运行（无需真实账号与外网），GitHub Actions 在 Ubuntu / Windows / macOS × Python 3.10 & 3.12 持续验证。贡献与安全报告请见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。
+全部 46 项单元测试完全离线运行（无需真实账号与外网），GitHub Actions 在 Ubuntu / Windows / macOS × Python 3.10 & 3.12 持续验证。贡献与安全报告请见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。
 
 </details>
 

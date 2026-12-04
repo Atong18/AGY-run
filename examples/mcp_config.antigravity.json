@@ -9,8 +9,8 @@
       "args": []
     },
     "codex": {
-      "command": "codex",
-      "args": ["mcp-server"]
+      "command": "codex-cli-mcp",
+      "args": []
     }
   }
 }
